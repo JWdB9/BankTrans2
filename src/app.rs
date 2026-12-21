@@ -372,6 +372,9 @@ impl App {
                 "transactietypes" => app.pending.push(Act::Types),
                 "leren" => app.pending.push(Act::LearnHistory),
                 "overnemen" => app.pending.push(Act::Migrate),
+                // apply a column header command at the start (for screenshots)
+                "kolommen-passen" => ctx.data_mut(|d| { d.insert_temp(egui::Id::new("col_cmd"), 1u8); }),
+                "kolommen-optimaal" => ctx.data_mut(|d| { d.insert_temp(egui::Id::new("col_cmd"), 2u8); }),
                 _ => {}
             }
         }

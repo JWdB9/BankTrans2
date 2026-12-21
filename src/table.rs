@@ -70,6 +70,20 @@ pub fn show(ui: &mut Ui, app: &mut App) {
     let total_w: f32 = cols.iter().map(|&c| app.settings.column_widths[c]).sum();
     let font = FontId::proportional(size);
     ui.spacing_mut().item_spacing.y = 0.0;
+    // the width of the table area, for "Alle kolommen tonen"
+    let avail = ui.available_width();
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("tbl_avail"), avail));
+    if !app.shown.is_empty() {
+        match ui.data_mut(|d| d.remove_temp::<u8>(egui::Id::new("col_cmd"))) {
+            Some(1) => fit_to_window(ui, app),
+            Some(2) => {
+                for k in visible_columns(app) {
+                    app.settings.column_widths[k] = fit_width(ui, app, k);
+                }
+            }
+            _ => {}
+        }
+    }
     egui::ScrollArea::horizontal().id_salt("tbl_h").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let width = total_w.max(ui.available_width());
@@ -151,8 +165,8 @@ fn header_menu(ui: &mut Ui, app: &mut App, c: usize) {
             }
         }
     }
-    if ui.button("Alle kolommen tonen").clicked() {
-        app.settings.hidden_columns.clear();
+    if ui.button("Alle kolommen tonen").on_hover_text("Alle zichtbare kolommen passend in het venster, zonder horizontaal schuiven").clicked() {
+        fit_to_window(ui, app);
         ui.close();
     }
     ui.separator();
@@ -213,6 +227,43 @@ fn fit_width(ui: &Ui, app: &App, c: usize) -> f32 {
         }
     }
     w.clamp(20.0, 1200.0).ceil()
+}
+
+/// Resizes the visible columns so together they are exactly as wide as the table area.
+/// Starts from the optimal widths. If they fit, the spare room is shared in proportion; if not, narrow
+/// columns keep their full width and the widest ones share what is left.
+fn fit_to_window(ui: &Ui, app: &mut App) {
+    let avail: f32 = ui.data(|d| d.get_temp(egui::Id::new("tbl_avail"))).unwrap_or(1000.0);
+    let target = (avail - 16.0).max(100.0); // room for the vertical scroll bar
+    let cols = visible_columns(app);
+    let opt: Vec<f32> = cols.iter().map(|&c| fit_width(ui, app, c)).collect();
+    let fixed = 0.0f32;
+    let flex: f32 = opt.iter().sum();
+    let room = (target - fixed).max(0.0);
+    let mut widths: Vec<f32> = opt.clone();
+    let flex_idx: Vec<usize> = (0..cols.len()).collect();
+    if flex <= room {
+        // everything fits: share the spare room in proportion
+        let factor = if flex > 0.0 { room / flex } else { 1.0 };
+        for &k in &flex_idx {
+            widths[k] = opt[k] * factor;
+        }
+    } else {
+        // too wide: short columns keep their full width, the widest ones share what is left
+        let mut order = flex_idx.clone();
+        order.sort_by(|a, b| opt[*a].total_cmp(&opt[*b]));
+        let mut left = room;
+        let mut n = order.len();
+        for &k in &order {
+            let share = left / n as f32;
+            widths[k] = opt[k].min(share).max(24.0);
+            left -= widths[k];
+            n -= 1;
+        }
+    }
+    for (k, &c) in cols.iter().enumerate() {
+        app.settings.column_widths[c] = widths[k].floor();
+    }
 }
 
 fn set_order(app: &mut App, visible: Vec<usize>) {
