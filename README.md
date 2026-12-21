@@ -27,6 +27,9 @@ Import formats are plain XML files in the **Profiles** folder. Add or share a pr
 
 The program is `build/release/BankTrans2.exe`. The demo data in `assets/demo.csv` is made by `tools/make_demo.py`; `BankTrans2 --write-examples <folder>` writes the example administration and backup. `BankTrans2 file.bt2` (or `-a file`) opens a file.
 
+## Credits
+All credit goes to the original maker of BankTrans and all the work he has done. I used the program for many years. I used the AI Claude to keep the program alive for myself; I'm not a programmer myself.
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
