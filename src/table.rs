@@ -294,6 +294,12 @@ fn row(ui: &mut Ui, app: &mut App, pos: usize, cols: &[usize], h: f32, font: &Fo
     } else if pos % 2 == 1 {
         painter.rect_filled(rect, 0.0, p.stripe);
     }
+    // the transactions of a clicked outlier: yellow, or a yellow edge when the row is selected
+    if app.marked.as_ref().is_some_and(|m| m.ids.contains(&app.admin.transactions[i].id)) {
+        let yellow = if ui.visuals().dark_mode { Color32::from_rgb(120, 104, 0) } else { Color32::from_rgb(255, 240, 120) };
+        let area = if sel { Rect::from_min_size(rect.min, egui::vec2(6.0, h)) } else { rect };
+        painter.rect_filled(area, 0.0, yellow);
+    }
     if app.current == Some(i) {
         painter.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, p.current), StrokeKind::Inside);
     }
@@ -389,6 +395,22 @@ fn row(ui: &mut Ui, app: &mut App, pos: usize, cols: &[usize], h: f32, font: &Fo
     resp.context_menu(|ui| row_menu(ui, app, i));
 }
 
+/// "Zoek ... op internet" for the name of the other party (or the description when there is no name).
+pub fn company_item(ui: &mut Ui, app: &mut App, i: usize) {
+    let t = &app.admin.transactions[i];
+    let raw = if t.ref_name.trim().is_empty() { t.description.clone() } else { t.ref_name.clone() };
+    let name = crate::company::clean_name(&raw);
+    if name.is_empty() {
+        return;
+    }
+    let short: String = if name.chars().count() > 34 { name.chars().take(33).chain(['…']).collect() } else { name };
+    if ui.button(format!("Zoek '{short}' op internet")).on_hover_text("Zoekresultaten over het bedrijf in een klein venster. Alleen de naam en plaats worden verstuurd.").clicked() {
+        app.pending.push(Act::Company(i));
+        ui.close();
+    }
+    ui.separator();
+}
+
 fn cat_menu(ui: &mut Ui, app: &mut App, parent: Option<usize>) {
     for c in app.admin.children(parent) {
         let name = app.admin.categories[c].name.clone();
@@ -408,6 +430,7 @@ fn cat_menu(ui: &mut Ui, app: &mut App, parent: Option<usize>) {
 }
 
 fn row_menu(ui: &mut Ui, app: &mut App, i: usize) {
+    company_item(ui, app, i);
     ui.menu_button("Categorie toekennen", |ui| {
         egui::ScrollArea::vertical().max_height(500.0).show(ui, |ui| cat_menu(ui, app, None));
     });

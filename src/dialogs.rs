@@ -116,6 +116,7 @@ pub struct Dialogs {
     pub report: ReportDlg,
     pub budget: BudgetDlg,
     pub split: crate::split_dlg::SplitDlg,
+    pub company: crate::company::CompanyDlg,
     pub help: bool,
     pub about: bool,
 }
@@ -260,6 +261,7 @@ impl Dialogs {
         self.profiles.show(app, ctx);
         self.accounts_window(app, ctx);
         self.split.show(app, ctx);
+        self.company.show(app, ctx);
         self.types_window(app, ctx);
         self.password_window(app, ctx);
         self.settings_window(app, ctx);

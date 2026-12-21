@@ -25,6 +25,52 @@ pub struct Grid {
     pub grand: Vec<f64>,
 }
 
+/// The usual amount and the outliers of one line: `Some(usual)` for a period that differs clearly from
+/// the other periods. Usual is the median of the periods with an amount; an outlier is further away
+/// than 3.5 times the normal spread, than half the usual amount and than 50 euro. A line with fewer
+/// than four amounts, or amounts in less than a third of the periods, has no usual amount. The
+/// running period (`running`) is not complete yet, so a lower amount there does not count.
+pub fn outliers(values: &[f64], running: Option<usize>) -> Vec<Option<f64>> {
+    let mut out = vec![None; values.len()];
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(|a, b| a.total_cmp(b));
+        let m = v.len() / 2;
+        if v.len() % 2 == 1 { v[m] } else { (v[m - 1] + v[m]) / 2.0 }
+    };
+    let mut used: Vec<f64> = values.iter().copied().filter(|v| v.abs() >= 0.005).collect();
+    if used.len() < 4 || used.len() * 3 < values.len() {
+        return out;
+    }
+    let mid = median(&mut used);
+    let mut dev: Vec<f64> = used.iter().map(|v| (v - mid).abs()).collect();
+    let spread = 1.4826 * median(&mut dev);
+    let limit = (3.5 * spread).max(0.5 * mid.abs()).max(50.0);
+    for (k, v) in values.iter().enumerate() {
+        let unfinished = running == Some(k) && v.abs() < mid.abs() && v * mid >= 0.0;
+        if v.abs() >= 0.005 && !unfinished && (v - mid).abs() > limit {
+            out[k] = Some(mid);
+        }
+    }
+    out
+}
+
+/// The ids of the shown transactions that make up the amount of a category in a period.
+fn in_amount(app: &App, category: &CatFilter, key: (i32, u32), p: u8, own: bool) -> HashSet<u32> {
+    let names: HashSet<String> = match category {
+        CatFilter::One(n) if own => [n.to_lowercase()].into_iter().collect(),
+        CatFilter::One(n) => app.admin.descendants(n),
+        _ => [String::new()].into_iter().collect(),
+    };
+    let posted = app.settings.filter_posted;
+    app.shown
+        .iter()
+        .map(|&i| &app.admin.transactions[i])
+        .filter(|t| period_key(t.filter_date(posted), p) == key)
+        .filter(|t| if t.main_splits().next().is_none() { names.contains("") } else { t.main_splits().any(|s| names.contains(&s.category.to_lowercase())) })
+        .map(|t| t.id)
+        .collect()
+}
+
 fn label(k: (i32, u32), p: u8) -> String {
     match p {
         0 => format!("{:02}-{}", k.1, k.0),
@@ -132,11 +178,17 @@ pub struct PeriodScreen {
     hscroll: f32,
     /// was open in the previous frame (on opening the tree goes to the 3rd level)
     was_open: bool,
+    /// Uitschieters: mark the outliers yellow
+    pub outliers: bool,
+    /// scroll sideways to the last outlier
+    pub to_mark: bool,
+    /// the filter before and after a click on an outlier; put back when this screen opens again
+    back: Option<(Filter, Filter)>,
 }
 
 impl Default for PeriodScreen {
     fn default() -> Self {
-        PeriodScreen { open: false, period: 0, find: String::new(), closed: HashSet::new(), selected: None, to_end: true, hscroll: 0.0, was_open: false }
+        PeriodScreen { open: false, period: 0, find: String::new(), closed: HashSet::new(), selected: None, to_end: true, hscroll: 0.0, was_open: false, outliers: false, to_mark: false, back: None }
     }
 }
 
@@ -216,14 +268,28 @@ impl PeriodScreen {
             let admin = &app.admin;
             self.closed = (0..admin.categories.len()).filter(|&c| !admin.children(Some(c)).is_empty() && cat_depth(admin, c) >= 2).map(|c| admin.categories[c].name.to_lowercase()).collect();
             self.to_end = true;
+            self.selected = None;
+            // back from an outlier: the filter as it was, unless it was changed in the main window
+            if let Some((before, after)) = self.back.take() {
+                if app.filter == after {
+                    app.set_filter(before);
+                    ctx.request_repaint();
+                }
+            }
         }
         let mut open = true;
+        let mut go: Option<(CatFilter, usize, bool)> = None;
         let mut print = false;
         let screen = ctx.content_rect();
         let size = [(screen.width() - 30.0).min(1600.0), (screen.height() - 50.0).min(1000.0)];
         let grid = build(app, self.period);
         let lines = self.lines(app, &grid);
-        let dash = crate::dashboard::build(app);
+        // the rings: everything, or the category selected in the tree
+        let net = crate::dashboard::net_per_category(app);
+        let (income, expense) = crate::dashboard::ring_groups(&app.admin, &net, &app.settings.unknown_cat_text, self.selected.as_deref());
+        let today = period_key(chrono::Local::now().date_naive(), self.period);
+        let running = grid.keys.iter().position(|k| *k == today);
+        let marks: Vec<Vec<Option<f64>>> = if self.outliers { lines.iter().map(|l| outliers(&l.values, running)).collect() } else { Vec::new() };
         crate::app::popup(concat!(file!(), line!()), egui::Window::new("Totalen per periode").id(egui::Id::new("period_screen")).open(&mut open).default_size(size).max_size(size)).show(ctx, |ui| {
             // toolbar
             ui.horizontal(|ui| {
@@ -246,25 +312,87 @@ impl PeriodScreen {
                 if ui.add(big("🖨\nAfdrukken")).on_hover_text("Afdrukken, of opslaan als PDF (A4/A3) of CSV").clicked() {
                     print = true;
                 }
+                if ui.add(big("🔍\nUitschieters").selected(self.outliers)).on_hover_text("Bedragen die sterk afwijken van wat gewoon is voor de categorie geel markeren. Klik op een geel bedrag om de transacties te zien.").clicked() {
+                    self.outliers = !self.outliers;
+                    self.to_mark = self.outliers;
+                }
+                if self.outliers {
+                    let n: usize = marks.iter().flatten().filter(|m| m.is_some()).count();
+                    ui.vertical(|ui| {
+                        ui.label(match n {
+                            0 => "Geen uitschieters".to_string(),
+                            1 => "1 uitschieter".to_string(),
+                            n => format!("{n} uitschieters"),
+                        });
+                        if n > 0 {
+                            ui.weak("Klik op een geel bedrag");
+                        }
+                    });
+                }
             });
             ui.separator();
             egui::Panel::right("ps_side").resizable(true).default_size(300.0).show(ui, |ui| {
-                let Some(d) = &dash else { return };
+                if grid.keys.is_empty() {
+                    return;
+                }
+                match self.selected.clone() {
+                    Some(name) => {
+                        ui.horizontal(|ui| {
+                            if ui.button("Toon alles").on_hover_text("De ringen weer voor alle categorieën").clicked() {
+                                self.selected = None;
+                            }
+                            ui.label(RichText::new(crate::pdf::fit(&name, 12.0, true, (ui.available_width() - 6.0).max(30.0))).strong());
+                        });
+                    }
+                    None => {
+                        ui.weak("Klik op een categorie om die te verdelen");
+                    }
+                }
                 let rect = ui.available_rect_before_wrap();
                 ui.allocate_rect(rect, Sense::hover());
                 let th = crate::dashboard::Theme::screen(ui.visuals(), app.settings.color_neg);
-                let ops = crate::dashboard::rings(&d.income, &d.expense, rect.width(), rect.height(), th);
+                let ops = crate::dashboard::rings(&income, &expense, rect.width(), rect.height(), th);
                 crate::pdf::draw_ops(&ui.painter_at(rect), &ops, rect.min, 1.0);
             });
             egui::CentralPanel::default().show(ui, |ui| {
-                self.table(ui, app, &grid, &lines);
+                go = self.table(ui, app, &grid, &lines, &marks);
             });
         });
         self.open = open;
+        if let Some((category, k, own)) = go {
+            self.jump(app, category, grid.keys[k], own);
+        }
         print
     }
 
-    fn table(&mut self, ui: &mut egui::Ui, app: &App, g: &Grid, lines: &[Line]) {
+    /// Selects a category, as a click in the tree does.
+    pub fn select(&mut self, name: &str) {
+        self.selected = Some(name.to_string());
+        self.was_open = true;
+    }
+
+    /// To the main window with the filter on this category; the dates and other fields stay, to compare periods.
+    /// The transactions that make up the clicked amount are marked yellow there.
+    pub fn jump(&mut self, app: &mut App, category: CatFilter, key: (i32, u32), own: bool) {
+        let before = app.filter.clone();
+        let mut f = before.clone();
+        f.category = category.clone();
+        let ids = in_amount(app, &category, key, self.period, own);
+        app.set_filter(f.clone());
+        let name = match &category {
+            CatFilter::One(n) => n.clone(),
+            _ => app.settings.unknown_cat_text.clone(),
+        };
+        app.status = format!("{name} {}: {} {} geel gemarkeerd", label(key, self.period), ids.len(), if ids.len() == 1 { "transactie" } else { "transacties" });
+        app.marked = Some(crate::app::Marked { filter: f.clone(), ids, scroll: true });
+        self.back = Some((before, f));
+        self.open = false;
+    }
+
+    /// Draws the table; gives the category and period of a clicked outlier, and whether
+    /// the amount is of the category alone (an open group) and not of the groups below it.
+    fn table(&mut self, ui: &mut egui::Ui, app: &App, g: &Grid, lines: &[Line], marks: &[Vec<Option<f64>>]) -> Option<(CatFilter, usize, bool)> {
+        let mut go = None;
         let n = g.keys.len();
         let fixed = W_POST + W_TOTAL + W_COURSE;
         let dark = ui.visuals().dark_mode;
@@ -273,6 +401,7 @@ impl PeriodScreen {
         let neg = Color32::from_rgb(app.settings.color_neg[0], app.settings.color_neg[1], app.settings.color_neg[2]);
         let green_bg = if dark { Color32::from_rgb(40, 80, 58) } else { Color32::from_rgb(214, 240, 222) };
         let red_bg = if dark { Color32::from_rgb(92, 46, 48) } else { Color32::from_rgb(248, 218, 218) };
+        let yellow_bg = if dark { Color32::from_rgb(120, 104, 0) } else { Color32::from_rgb(255, 232, 60) };
         let stripe = ui.visuals().faint_bg_color;
         let sel_bg = ui.visuals().selection.bg_fill;
         let font = FontId::proportional(14.0);
@@ -285,6 +414,18 @@ impl PeriodScreen {
         if self.to_end {
             self.hscroll = max_scroll;
             self.to_end = false;
+        }
+        if self.to_mark && !marks.is_empty() {
+            self.to_mark = false;
+            let first = (self.hscroll / W_CELL).ceil() as usize;
+            let last = ((self.hscroll + view) / W_CELL) as usize;
+            let cols: Vec<usize> = marks.iter().flat_map(|m| m.iter().enumerate().filter(|x| x.1.is_some()).map(|x| x.0)).collect();
+            // only when no outlier is in view
+            if !cols.iter().any(|k| (first..last).contains(k)) {
+                if let Some(k) = cols.iter().max() {
+                    self.hscroll = W_CELL * *k as f32 - view / 2.0;
+                }
+            }
         }
         self.hscroll = self.hscroll.clamp(0.0, max_scroll);
         let hs = self.hscroll;
@@ -320,11 +461,13 @@ impl PeriodScreen {
                 }
                 // Post: open/close arrow, colour mark and name
                 let x0 = r.left() + 4.0 + l.depth as f32 * 18.0;
+                let mut arrow = false;
                 if l.group {
                     let c = pos2(x0 + 7.0, r.center().y);
                     let pts = if l.open { vec![c + vec2(-5.0, -3.0), c + vec2(5.0, -3.0), c + vec2(0.0, 4.0)] } else { vec![c + vec2(-3.0, -5.0), c + vec2(4.0, 0.0), c + vec2(-3.0, 5.0)] };
                     p.add(egui::Shape::convex_polygon(pts, text, Stroke::NONE));
                     if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| q.x < c.x + 10.0) {
+                        arrow = true;
                         let key = l.name.to_lowercase();
                         if !self.closed.remove(&key) {
                             self.closed.insert(key);
@@ -356,6 +499,9 @@ impl PeriodScreen {
                         p.rect_filled(Rect::from_min_size(pos2(bx + bw * 0.12, top), vec2((bw * 0.76).max(1.0), h)), 0.0, col);
                     }
                 }
+                // the outlier under the pointer
+                let usual = |k: usize| marks.get(i).and_then(|m| m.get(k)).copied().flatten();
+                let hot = resp.hover_pos().filter(|q| q.x >= r.left() + fixed).map(|q| ((q.x - cell_x(r.left(), 0)) / W_CELL) as usize).filter(|&k| usual(k).is_some());
                 // the periods
                 let pc = p.with_clip_rect(clip_cells(r));
                 for k in 0..n {
@@ -369,11 +515,22 @@ impl PeriodScreen {
                             pc.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, if ok { green_bg } else { red_bg });
                         }
                     }
+                    if usual(k).is_some() {
+                        pc.rect_filled(cell.shrink2(vec2(1.0, 1.0)), 0.0, yellow_bg);
+                        if hot == Some(k) {
+                            pc.rect_stroke(cell.shrink2(vec2(1.0, 1.0)), 0.0, Stroke::new(1.5, text), egui::StrokeKind::Inside);
+                        }
+                    }
                     let v = l.values[k];
                     pc.text(pos2(cell.right() - 8.0, cell.center().y), Align2::RIGHT_CENTER, fmt_amount(v), font.clone(), amount_color(v));
                 }
                 if resp.clicked() {
-                    self.selected = Some(l.name.clone());
+                    // a second click on the name shows everything again
+                    self.selected = if selected && !arrow { None } else { Some(l.name.clone()) };
+                    if let Some(k) = hot {
+                        let blank = l.cat.is_none() && l.name == app.settings.unknown_cat_text;
+                        go = Some((if blank { CatFilter::Blank } else { CatFilter::One(l.name.clone()) }, k, l.open));
+                    }
                 }
                 // right click: open or close every group at once
                 resp.context_menu(|ui| {
@@ -395,7 +552,10 @@ impl PeriodScreen {
                         ui.close();
                     }
                 });
-                if l.budget.iter().any(|b| b.is_some()) {
+                if let Some((k, u)) = hot.and_then(|k| usual(k).map(|u| (k, u))) {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    resp.on_hover_text(format!("{} is {}; gewoon is ongeveer {}.\nKlik om alle transacties van deze categorie te zien.", label(g.keys[k], self.period), fmt_amount(l.values[k]), fmt_amount(u)));
+                } else if l.budget.iter().any(|b| b.is_some()) {
                     resp.on_hover_text("Groen: binnen het budget. Rood: buiten het budget.");
                 }
             }
@@ -452,5 +612,35 @@ impl PeriodScreen {
                 }
             }
         }
+        go
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn marked(v: &[f64]) -> Vec<usize> {
+        outliers(v, None).iter().enumerate().filter(|(_, m)| m.is_some()).map(|(k, _)| k).collect()
+    }
+
+    #[test]
+    fn finds_amounts_that_differ_from_usual() {
+        // a fixed monthly cost with two credits
+        assert_eq!(marked(&[-10.0, -10.0, -10.0, 120.0, -10.0, -10.0, 400.0, -10.0]), vec![3, 6]);
+        // one yearly bill between small monthly ones
+        assert_eq!(marked(&[-5.0, -5.0, -5.0, -700.0, -5.0, 0.0, 5.0, 0.0, 0.0]), vec![3]);
+        // steady, or varying within the normal spread
+        assert!(marked(&[-75.0, -74.0, -75.0, -75.0, -74.0]).is_empty());
+        assert!(marked(&[-300.0, -340.0, -190.0, -400.0, -310.0, -240.0]).is_empty());
+        // now and then: nothing is usual
+        assert!(marked(&[0.0, 0.0, -700.0, 0.0, 0.0, -200.0, 0.0, -300.0, 0.0]).is_empty());
+    }
+
+    #[test]
+    fn running_period_is_not_too_low() {
+        let v = [-400.0, -400.0, -400.0, -400.0, -30.0];
+        assert!(outliers(&v, Some(4))[4].is_none());
+        assert!(outliers(&v, None)[4].is_some());
     }
 }

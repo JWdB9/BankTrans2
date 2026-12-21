@@ -52,22 +52,76 @@ pub struct Dash {
     pub months: Vec<crate::io_report::Line>,
 }
 
-pub fn build(app: &App) -> Option<Dash> {
-    let posted = app.settings.filter_posted;
-    let admin = &app.admin;
-    let dates: Vec<NaiveDate> = app.shown.iter().map(|&i| admin.transactions[i].filter_date(posted)).collect();
-    let start = *dates.iter().min()?;
-    let end = *dates.iter().max()?;
-    // income and expenses per main category (transfers left out)
-    let mut inc: HashMap<String, f64> = HashMap::new();
-    let mut exp: HashMap<String, f64> = HashMap::new();
-    let mut net: HashMap<String, f64> = HashMap::new();
-    let top = |name: &str| -> String {
+/// The slices of the two rings from the net amount per category: a group that comes out positive is
+/// income, otherwise expense (like Inkomsten/Uitgaven). The groups are the main categories; when the
+/// whole tree hangs under one main category, the groups below it. A ring with a single group shows
+/// the groups inside that one. With `within`, only that category, split into the groups below it.
+pub fn ring_groups(admin: &Admin, net: &HashMap<String, f64>, unknown: &str, within: Option<&str>) -> (Vec<(String, f64)>, Vec<(String, f64)>) {
+    // the names from the main category down to the category itself
+    let path = |name: &str| -> Vec<String> {
         if name.is_empty() {
-            return app.settings.unknown_cat_text.clone();
+            return vec![unknown.to_string()];
         }
-        admin.ancestor_at(name, 0).unwrap_or_else(|| name.to_string())
+        let Some(mut c) = admin.cat_index(name) else { return vec![name.to_string()] };
+        let mut v = vec![admin.categories[c].name.clone()];
+        while let Some(p) = admin.categories[c].parent {
+            if v.len() > 50 {
+                break;
+            }
+            v.push(admin.categories[p].name.clone());
+            c = p;
+        }
+        v.reverse();
+        v
     };
+    let mut items: Vec<(Vec<String>, f64)> = net.iter().map(|(c, v)| (path(c), *v)).collect();
+    let mut below = None;
+    if let Some(w) = within {
+        let place = |p: &[String]| p.iter().position(|n| n.eq_ignore_ascii_case(w));
+        items.retain(|(p, _)| place(p).is_some());
+        below = items.iter().find_map(|(p, _)| place(p)).map(|k| k + 1);
+    }
+    let at = |p: &[String], level: usize| p[level.min(p.len() - 1)].clone();
+    let sum = |items: &[&(Vec<String>, f64)], level: usize| {
+        let mut m: BTreeMap<String, f64> = BTreeMap::new();
+        for (p, v) in items {
+            *m.entry(at(p, level)).or_insert(0.0) += v;
+        }
+        m.retain(|_, v| v.abs() > 0.005);
+        m
+    };
+    // the main categories that have amounts in categories below them; loose ones (Correctie) do not count
+    let mut roots: Vec<&String> = items.iter().filter(|(p, v)| p.len() > 1 && v.abs() > 0.005).map(|(p, _)| &p[0]).collect();
+    roots.sort();
+    roots.dedup();
+    let base = below.unwrap_or(if roots.len() == 1 { 1 } else { 0 });
+    let deepest = items.iter().map(|x| x.0.len()).max().unwrap_or(1);
+    let all: Vec<&(Vec<String>, f64)> = items.iter().collect();
+    let mut groups = sum(&all, base);
+    for sign in [1.0, -1.0] {
+        let same: Vec<String> = groups.iter().filter(|(_, a)| **a * sign > 0.0).map(|(n, _)| n.clone()).collect();
+        let [only] = same.as_slice() else { continue };
+        let inside: Vec<&(Vec<String>, f64)> = items.iter().filter(|(p, _)| &at(p, base) == only).collect();
+        if let Some(parts) = (base + 1..deepest).map(|level| sum(&inside, level)).find(|m| m.len() > 1) {
+            // a part with the other sign goes to the other ring
+            groups.remove(only);
+            for (n, a) in parts {
+                *groups.entry(n).or_insert(0.0) += a;
+            }
+        }
+    }
+    let ring = |sign: f64| {
+        let mut v: Vec<(String, f64)> = groups.iter().filter(|(_, a)| **a * sign > 0.0).map(|(n, a)| (n.clone(), a.abs())).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        v
+    };
+    (ring(1.0), ring(-1.0))
+}
+
+/// Net amount per category of the transactions in the filter (transfers left out).
+pub fn net_per_category(app: &App) -> HashMap<String, f64> {
+    let admin = &app.admin;
+    let mut net: HashMap<String, f64> = HashMap::new();
     for &i in &app.shown {
         let t = &admin.transactions[i];
         if t.transfer {
@@ -78,22 +132,21 @@ pub fn build(app: &App) -> Option<Dash> {
             if m.is_empty() { vec![(String::new(), t.amount)] } else { m.iter().map(|s| (s.category.clone(), s.amount)).collect() }
         };
         for (c, a) in parts {
-            *net.entry(top(&c)).or_insert(0.0) += a;
+            *net.entry(c).or_insert(0.0) += a;
         }
     }
-    // like Inkomsten/Uitgaven: a main category that comes out positive is income, otherwise expense
-    for (c, v) in net {
-        if v > 0.0 {
-            inc.insert(c, v);
-        } else if v < 0.0 {
-            exp.insert(c, -v);
-        }
-    }
-    let sorted = |m: HashMap<String, f64>| {
-        let mut v: Vec<(String, f64)> = m.into_iter().filter(|(_, a)| *a > 0.005).collect();
-        v.sort_by(|a, b| b.1.total_cmp(&a.1));
-        v
-    };
+    net
+}
+
+pub fn build(app: &App) -> Option<Dash> {
+    let posted = app.settings.filter_posted;
+    let admin = &app.admin;
+    let dates: Vec<NaiveDate> = app.shown.iter().map(|&i| admin.transactions[i].filter_date(posted)).collect();
+    let start = *dates.iter().min()?;
+    let end = *dates.iter().max()?;
+    // income and expenses per main category (transfers left out)
+    let net = net_per_category(app);
+    let (income, expense) = ring_groups(admin, &net, &app.settings.unknown_cat_text, None);
     // the accounts in the filter: all their transactions in the period
     let mut numbers: Vec<String> = app.shown.iter().map(|&i| admin.transactions[i].account.clone()).collect();
     numbers.sort();
@@ -125,7 +178,7 @@ pub fn build(app: &App) -> Option<Dash> {
         }
         accounts.push(AccLine { name, color: ACCOUNT_COLORS[k % ACCOUNT_COLORS.len()], end: round2(bal), bij: round2(bij), af: round2(af), series });
     }
-    Some(Dash { start, end, income: sorted(inc), expense: sorted(exp), accounts, months: crate::io_report::build(app, 2) })
+    Some(Dash { start, end, income, expense, accounts, months: crate::io_report::build(app, 2) })
 }
 
 fn long_date(d: NaiveDate) -> String {
@@ -228,16 +281,57 @@ impl Ops<'_> {
     }
 }
 
-/// The income ring above the expense ring, each with its title, filling (w, h).
+/// The parts as shown with at most `max` names: the smallest ones together as "Overige".
+fn at_most(parts: &[(String, f64)], max: usize) -> Vec<(String, f64)> {
+    if parts.len() <= max.max(1) {
+        return parts.to_vec();
+    }
+    let keep = max.max(1) - 1;
+    let mut v = parts[..keep].to_vec();
+    v.push((format!("Overige ({})", parts.len() - keep), parts[keep..].iter().map(|p| p.1).sum()));
+    v
+}
+
+fn percent(v: f64, total: f64) -> String {
+    let p = v / total * 100.0;
+    if p < 1.0 { "<1%".into() } else { format!("{p:.0}%") }
+}
+
+/// The income ring above the expense ring, each with its title and under it the names with their
+/// share, filling (w, h).
 pub fn rings(income: &[(String, f64)], expense: &[(String, f64)], w: f32, h: f32, th: Theme) -> Vec<Op> {
+    const TITLE_H: f32 = 38.0;
+    const ROW: f32 = 18.0;
+    const GAP: f32 = 10.0;
+    const SMALLEST: f32 = 90.0;
     let mut ops = Vec::new();
     let mut o = Ops { ops: &mut ops, th };
-    let half = h / 2.0;
-    for (k, (title, parts, colors)) in [("Inkomsten", income, &INCOME_COLORS[..]), ("Uitgaven", expense, &EXPENSE_COLORS[..])].into_iter().enumerate() {
-        let top = half * k as f32;
-        o.text(w / 2.0, top + 18.0, 20.0, true, th.text, Align::Center, title);
-        let r = ((w - 30.0) / 2.0).min((half - 50.0) / 2.0).max(20.0);
-        o.donut(w / 2.0, top + 40.0 + r, r, r * 0.45, parts, colors);
+    // the rings get what the names leave; with too many names the smallest groups go together
+    let fixed = 2.0 * (TITLE_H + 2.0 * GAP);
+    let rows = (((h - fixed - 2.0 * SMALLEST) / ROW).max(2.0) as usize).min(20);
+    let income = at_most(income, (rows / 2).max(rows.saturating_sub(expense.len())).min(INCOME_COLORS.len()));
+    let expense = at_most(expense, rows.saturating_sub(income.len()).min(EXPENSE_COLORS.len()));
+    let size = ((h - fixed - ROW * (income.len().max(1) + expense.len().max(1)) as f32) / 2.0).min(w - 30.0).max(40.0);
+    let mut y = 0.0;
+    for (title, parts, colors) in [("Inkomsten", &income, &INCOME_COLORS[..]), ("Uitgaven", &expense, &EXPENSE_COLORS[..])] {
+        o.text(w / 2.0, y + 18.0, 20.0, true, th.text, Align::Center, title);
+        y += TITLE_H;
+        o.donut(w / 2.0, y + size / 2.0, size / 2.0, size / 2.0 * 0.45, parts, colors);
+        y += size + GAP;
+        let total: f64 = parts.iter().map(|p| p.1).sum();
+        let (left, right) = (12.0, w - 12.0);
+        if parts.is_empty() {
+            o.text(w / 2.0, y + ROW / 2.0, 13.0, false, th.text, Align::Center, "Geen bedragen");
+            y += ROW;
+        }
+        for (k, (name, v)) in parts.iter().enumerate() {
+            let mid = y + ROW / 2.0;
+            o.rect(left, mid - 5.5, 11.0, 11.0, colors[k % colors.len()]);
+            o.text(left + 18.0, mid, 13.0, false, th.text, Align::Left, fit(name, 13.0, false, (right - left - 62.0).max(20.0)));
+            o.text(right, mid, 13.0, false, th.text, Align::Right, percent(*v, total));
+            y += ROW;
+        }
+        y += GAP;
     }
     ops
 }
@@ -521,6 +615,68 @@ impl DashDlg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rings_split_below_a_single_main_category() {
+        let mut a = Admin::default();
+        for (name, parent) in [("Alles", None), ("In", Some(0)), ("Uit", Some(0)), ("Salaris", Some(1)), ("Rente", Some(1)), ("Huur", Some(2)), ("Vrij", Some(0)), ("Correctie", None), ("Werkkosten", Some(1))] {
+            a.add_category(parent, name);
+        }
+        let net: HashMap<String, f64> = [("Salaris", 3000.0), ("Rente", 20.0), ("Huur", -900.0), ("Vrij", -300.0), ("", -10.0), ("Correctie", -5.0), ("Werkkosten", -40.0)].into_iter().map(|(n, v)| (n.to_string(), v)).collect();
+        let (inc, exp) = ring_groups(&a, &net, "Onbekend", None);
+        assert_eq!(inc, vec![("Salaris".to_string(), 3000.0), ("Rente".to_string(), 20.0)]);
+        assert_eq!(exp, vec![("Uit".to_string(), 900.0), ("Vrij".to_string(), 300.0), ("Werkkosten".to_string(), 40.0), ("Onbekend".to_string(), 10.0), ("Correctie".to_string(), 5.0)]);
+        // only the selected category: a group, a single category, one without amounts
+        let names = |w: &str| {
+            let (i, e) = ring_groups(&a, &net, "Onbekend", Some(w));
+            let n = |v: Vec<(String, f64)>| v.into_iter().map(|x| x.0).collect::<Vec<_>>().join(",");
+            (n(i), n(e))
+        };
+        assert_eq!(names("In"), ("Salaris,Rente".into(), "Werkkosten".into()));
+        assert_eq!(names("Huur"), ("".into(), "Huur".into()));
+        assert_eq!(names("Onbekend"), ("".into(), "Onbekend".into()));
+        assert_eq!(names("Iets"), ("".into(), "".into()));
+    }
+
+    /// The groups in the rings for a real file, read only: set BT2_FILE, then
+    /// cargo test -- --ignored rings_of_a_file --nocapture. Prints shares, no amounts.
+    #[test]
+    #[ignore]
+    fn rings_of_a_file() {
+        let Ok(file) = std::env::var("BT2_FILE") else { return };
+        let a: Admin = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let last = a.transactions.iter().map(|t| t.posted_date.year()).max().unwrap();
+        let mut net: HashMap<String, f64> = HashMap::new();
+        for t in a.transactions.iter().filter(|t| !t.transfer && t.posted_date.year() == last) {
+            for s in t.main_splits() {
+                *net.entry(s.category.clone()).or_insert(0.0) += s.amount;
+            }
+        }
+        let within = std::env::var("BT2_CATEGORY").ok();
+        let (inc, exp) = ring_groups(&a, &net, "Onbekend", within.as_deref());
+        for (name, ring) in [("Inkomsten", inc), ("Uitgaven", exp)] {
+            let total: f64 = ring.iter().map(|x| x.1).sum();
+            println!("{name}: {}", ring.iter().map(|(n, v)| format!("{n} {:.0}%", v / total * 100.0)).collect::<Vec<_>>().join(", "));
+        }
+    }
+
+    #[test]
+    fn ring_names_fit() {
+        let many: Vec<(String, f64)> = (0..25).map(|k| (format!("Groep {k}"), 100.0 - k as f64)).collect();
+        let shown = at_most(&many, 5);
+        assert_eq!((shown.len(), shown[4].0.as_str()), (5, "Overige (21)"));
+        assert!((shown.iter().map(|p| p.1).sum::<f64>() - many.iter().map(|p| p.1).sum::<f64>()).abs() < 1e-6);
+        assert_eq!((percent(0.2, 100.0).as_str(), percent(44.4, 100.0).as_str()), ("<1%", "44%"));
+        for h in [420.0, 520.0, 900.0] {
+            for (a, b) in [(1, 25), (25, 25), (0, 3), (1, 7)] {
+                for op in rings(&many[..a], &many[..b], 300.0, h, Theme::paper([200, 0, 0])) {
+                    if let Op::Text { y, .. } = op {
+                        assert!(y <= h, "{y} > {h} with {a} and {b}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn page_fits_and_writes() {

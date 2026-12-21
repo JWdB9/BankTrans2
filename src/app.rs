@@ -138,6 +138,8 @@ pub enum Act {
     Edit,
     /// split the transaction with this id over several categories
     SplitTx(u32),
+    /// look up the company of this transaction (index) on the internet
+    Company(usize),
     Add,
     Copy,
     Delete,
@@ -283,6 +285,20 @@ impl EditState {
 #[derive(Clone)]
 pub struct DragRows(pub Vec<usize>);
 
+/// Transactions marked yellow in the table (the month of a clicked outlier), as long as the filter stays.
+pub struct Marked {
+    pub filter: Filter,
+    pub ids: HashSet<u32>,
+    /// still to scroll to the first one
+    pub scroll: bool,
+}
+
+/// The pop-up while saving: "Bezig met opslaan..." is drawn first, then the file is written.
+pub enum SaveNote {
+    Busy { frames: u8, ask_name: bool },
+    Done { path: PathBuf, since: std::time::Instant },
+}
+
 pub struct App {
     pub admin: Admin,
     pub path: Option<PathBuf>,
@@ -309,6 +325,10 @@ pub struct App {
     pub dlg: Dialogs,
     pub pending: Vec<Act>,
     pub message: Option<(String, String)>,
+    pub save_note: Option<SaveNote>,
+    pub marked: Option<Marked>,
+    /// the question before closing is answered: the window may close
+    closing: bool,
     pub confirm: Option<Confirm>,
     pub name_prompt: Option<NamePrompt>,
     pub password_prompt: Option<PasswordPrompt>,
@@ -374,6 +394,9 @@ impl App {
             dlg: Dialogs::default(),
             pending: Vec::new(),
             message: None,
+            save_note: None,
+            marked: None,
+            closing: false,
             confirm: None,
             name_prompt: None,
             password_prompt: None,
@@ -441,6 +464,31 @@ impl App {
         }
         if app.shot_mode {
             app.load_demo();
+            for w in &start.windows {
+                match w.to_lowercase().as_str() {
+                    "bedrijf" => app.dlg.company.demo(),
+                    "afsluiten" => app.pending.push(Act::Exit),
+                    "opgeslagen" => app.save_note = Some(SaveNote::Done { path: PathBuf::from("Administraties").join("Voorbeeld.bt2"), since: std::time::Instant::now() }),
+                    "uitschieters" => {
+                        app.pending.push(Act::Report(1));
+                        app.dlg.report.per_period.screen.outliers = true;
+                        app.dlg.report.per_period.screen.to_mark = true;
+                    }
+                    // Totalen per periode with a category selected in the tree
+                    "totalen-keuze" => {
+                        app.pending.push(Act::Report(1));
+                        app.dlg.report.per_period.screen.select("Wonen");
+                    }
+                    // the main window after a click on an outlier
+                    "uitschieter-klik" => {
+                        app.refresh();
+                        let mut s = std::mem::take(&mut app.dlg.report.per_period.screen);
+                        s.jump(&mut app, CatFilter::One("Huishouden".into()), (2025, 5), false);
+                        app.dlg.report.per_period.screen = s;
+                    }
+                    _ => {}
+                }
+            }
             if start.windows.iter().any(|w| w.eq_ignore_ascii_case("splitsen")) {
                 // demo: the split window for a supermarket payment, partly filled in
                 if let Some(t) = app.admin.transactions.iter().find(|t| t.amount < -60.0 && t.amount > -100.0) {
@@ -505,6 +553,15 @@ impl App {
         self.selected.retain(|&i| i < n);
         if self.current.is_some_and(|c| c >= n) {
             self.current = None;
+        }
+        // another filter: the yellow marks have done their work
+        if self.marked.as_ref().is_some_and(|m| m.filter != self.filter) {
+            self.marked = None;
+            self.status.clear();
+        }
+        if let Some(m) = self.marked.as_mut().filter(|m| m.scroll) {
+            m.scroll = false;
+            self.scroll_to = self.shown.iter().position(|&i| m.ids.contains(&self.admin.transactions[i].id));
         }
     }
 
@@ -924,11 +981,14 @@ impl App {
                     self.open_path(&p);
                 }
             }
-            Act::Save => {
-                self.save();
-            }
-            Act::SaveAs => {
-                self.save_as();
+            Act::Save => self.save_note = Some(SaveNote::Busy { frames: 0, ask_name: false }),
+            Act::SaveAs => self.save_note = Some(SaveNote::Busy { frames: 0, ask_name: true }),
+            Act::Company(i) => {
+                if let Some(t) = self.admin.transactions.get(i) {
+                    let raw = if t.ref_name.trim().is_empty() { t.description.clone() } else { t.ref_name.clone() };
+                    let description = t.description.clone();
+                    self.dlg.company.open(&raw, &description, ctx);
+                }
             }
             Act::Backup => self.backup(),
             Act::ImportBackup => {
@@ -966,9 +1026,16 @@ impl App {
                 }
             }
             Act::Exit => {
-                if self.guard(Act::Exit) {
+                // closing always asks, also when nothing changed; an empty new administration does not
+                let empty = !self.dirty && self.path.is_none() && self.admin.transactions.is_empty();
+                if self.closing || empty {
+                    self.closing = true;
                     self.dirty = false;
                     ctx.send_viewport_cmd(ViewportCommand::Close);
+                } else {
+                    let first = if self.dirty { "De administratie is gewijzigd." } else { "Het programma wordt afgesloten." };
+                    let file = self.path.as_ref().map(|p| format!("\n\nBestand: {}", p.to_string_lossy())).unwrap_or_default();
+                    self.confirm = Some(Confirm { text: format!("{first} Wilt u opslaan?{file}"), kind: ConfirmKind::SaveThen(Act::Exit) });
                 }
             }
             Act::CatAll => {
@@ -2022,7 +2089,64 @@ impl App {
         });
     }
 
+    /// "Bezig met opslaan..." and then "Het bestand is opgeslagen in: ...", which closes by itself.
+    fn save_popup(&mut self, ctx: &egui::Context) {
+        const SHOWN: f32 = 8.0;
+        let Some(note) = &mut self.save_note else { return };
+        let window = |t: &str| egui::Window::new(t.to_string()).id(egui::Id::new("save_note")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
+        match note {
+            SaveNote::Busy { frames, ask_name } => {
+                let ask_name = *ask_name;
+                // a file name is asked first: then there is nothing to wait for on screen
+                let asks = ask_name || !self.path.as_ref().is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bt2")));
+                *frames += 1;
+                let ready = asks || *frames > 2;
+                if !asks {
+                    window("Opslaan").show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Bezig met opslaan...");
+                        });
+                    });
+                }
+                ctx.request_repaint();
+                if ready {
+                    self.save_note = None;
+                    let ok = if ask_name { self.save_as() } else { self.save() };
+                    if let (true, Some(path)) = (ok, self.path.clone()) {
+                        self.save_note = Some(SaveNote::Done { path, since: std::time::Instant::now() });
+                    }
+                }
+            }
+            SaveNote::Done { path, since } => {
+                let mut close = since.elapsed().as_secs_f32() > SHOWN;
+                window("Opgeslagen").show(ctx, |ui| {
+                    ui.set_max_width(560.0);
+                    ui.label("Het bestand is opgeslagen in:");
+                    ui.add(egui::Label::new(RichText::new(path.to_string_lossy()).strong()).wrap());
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("OK").clicked() || ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Escape)) {
+                            close = true;
+                        }
+                        if ui.button("Map openen").clicked() {
+                            if let Some(d) = path.parent() {
+                                open_with_system(d);
+                            }
+                            close = true;
+                        }
+                    });
+                });
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                if close {
+                    self.save_note = None;
+                }
+            }
+        }
+    }
+
     fn popups(&mut self, ctx: &egui::Context) {
+        self.save_popup(ctx);
         // message
         if let Some((title, text)) = self.message.clone() {
             let mut close = false;
@@ -2071,6 +2195,7 @@ impl App {
                             return;
                         }
                         self.dirty = false;
+                        self.closing = matches!(then, Act::Exit);
                         self.pending.push(then);
                     }
                     ConfirmKind::DeleteTransactions(list) if a == 1 => self.delete_transactions(list),
@@ -2329,7 +2454,7 @@ impl eframe::App for App {
         self.apply_style(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.shot_mode {
             settings::save(&self.settings);
-            if self.dirty {
+            if !self.closing {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.pending.push(Act::Exit);
             }

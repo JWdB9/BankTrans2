@@ -83,6 +83,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
     let field_w = left_w - 150.0;
 
     let mut open_att = false;
+    let mut lookup: Option<usize> = None;
     ui.horizontal_top(|ui| {
         // left column
         ui.vertical(|ui| {
@@ -112,8 +113,22 @@ pub fn show(ui: &mut Ui, app: &mut App) {
                     ro_text(ui, &mut e.t.ref_bic, all, 90.0);
                 });
                 ui.end_row();
-                ui.label("Ten name van");
-                ro_text(ui, &mut e.t.ref_name, all, field_w);
+                let l = ui.add(egui::Label::new("Ten name van").sense(egui::Sense::click()));
+                let r = ro_text(ui, &mut e.t.ref_name, all, field_w);
+                if let Some(i) = e.index {
+                    // right click: details of the company
+                    let area = ui.interact(r.rect, ui.id().with("ref_name_menu"), egui::Sense::click());
+                    for x in [l, area] {
+                        if !editing {
+                            x.context_menu(|ui| {
+                                if ui.button("Zoek bedrijf op internet").clicked() {
+                                    lookup = Some(i);
+                                    ui.close();
+                                }
+                            });
+                        }
+                    }
+                }
                 ui.end_row();
                 ui.label("Omschrijving");
                 ro_text(ui, &mut e.t.description, all, field_w);
@@ -131,6 +146,9 @@ pub fn show(ui: &mut Ui, app: &mut App) {
                 ui.end_row();
             });
         });
+        if let Some(i) = lookup {
+            app.pending.push(Act::Company(i));
+        }
         if open_att {
             app.pending.push(Act::OpenAttachment);
         }
