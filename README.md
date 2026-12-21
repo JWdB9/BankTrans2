@@ -10,6 +10,7 @@ Read bank statements, categorise them, filter them and make reports. BankTrans2 
 - Imports bank export files (CSV, TXT and XLSX) with import formats ("profiles") for many Dutch and Belgian banks.
 - Opens old BankTrans `.bav` administrations (format 12) and saves them as `.bt2`. The old file stays unchanged.
 - Categorises automatically with criteria, with split and extra categories and transfers between your own accounts.
+- Select transactions with Ctrl+click, Shift+click or Ctrl+A, and drag them onto a category in Elementenbeheer to give them that category.
 - Saved filters, reports with CSV export, budget, graphs, and a print preview of totals per period (PDF).
 
 ## Where your data goes

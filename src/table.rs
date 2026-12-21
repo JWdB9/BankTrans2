@@ -190,7 +190,7 @@ fn set_order(app: &mut App, visible: Vec<usize>) {
 #[allow(clippy::too_many_arguments)]
 fn row(ui: &mut Ui, app: &mut App, pos: usize, cols: &[usize], h: f32, font: &FontId, width: f32, scroll_me: bool) {
     let i = app.shown[pos];
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, h), Sense::click_and_drag());
     if scroll_me {
         resp.scroll_to_me(None);
     }
@@ -254,6 +254,16 @@ fn row(ui: &mut Ui, app: &mut App, pos: usize, cols: &[usize], h: f32, font: &Fo
     let _ = Align2::LEFT_CENTER;
 
     // interaction
+    // drag the selected rows (or this row, if it is not selected) onto a category in Elementenbeheer
+    if resp.drag_started_by(egui::PointerButton::Primary) {
+        if !app.selected.contains(&i) {
+            app.selected.clear();
+            app.selected.insert(i);
+            app.current = Some(i);
+            app.anchor = Some(pos);
+        }
+        resp.dnd_set_drag_payload(crate::app::DragRows(app.selection_sorted()));
+    }
     if resp.clicked() || resp.secondary_clicked() {
         let m = ui.input(|inp| inp.modifiers);
         if resp.secondary_clicked() && sel {

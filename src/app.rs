@@ -212,6 +212,10 @@ impl EditState {
     }
 }
 
+/// Transactions (indexes) being dragged from the table onto a category.
+#[derive(Clone)]
+pub struct DragRows(pub Vec<usize>);
+
 pub struct App {
     pub admin: Admin,
     pub path: Option<PathBuf>,
@@ -1402,6 +1406,29 @@ impl App {
             let mut header = |ui: &mut egui::Ui, app: &mut App| {
                 let label = if app.admin.categories[c].criteria.is_empty() { RichText::new(&name) } else { RichText::new(&name).color(Color32::from_rgb(0, 90, 0)) };
                 let r = ui.selectable_label(on || app.cat_selected == Some(c), label);
+                // transactions dragged from the table get this category
+                let can_drop = !has_children || app.settings.cat_allow_parents;
+                if let Some(rows) = r.dnd_hover_payload::<DragRows>() {
+                    let color = if can_drop { Color32::from_rgb(0, 120, 215) } else { Color32::from_rgb(200, 0, 0) };
+                    ui.painter().rect_stroke(r.rect.expand(1.0), 3.0, egui::Stroke::new(2.0, color), egui::StrokeKind::Outside);
+                    let n = rows.0.len();
+                    let text = if !can_drop {
+                        "Alleen een subcategorie kan toegekend worden".to_string()
+                    } else if n == 1 {
+                        format!("1 transactie → {name}")
+                    } else {
+                        format!("{n} transacties → {name}")
+                    };
+                    egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("dnd_tip"), egui::PopupAnchor::Pointer).show(|ui| {
+                        ui.label(text);
+                    });
+                }
+                if let Some(rows) = r.dnd_release_payload::<DragRows>() {
+                    if can_drop {
+                        app.selected = rows.0.iter().copied().collect();
+                        app.pending.push(Act::AssignCategory(name.clone()));
+                    }
+                }
                 if r.clicked() {
                     app.cat_selected = Some(c);
                     let ctrl = ui.input(|i| i.modifiers.command);
@@ -2010,6 +2037,18 @@ impl eframe::App for App {
             }
         }
         self.keys(&ctx);
+        // while dragging transactions: show how many next to the pointer
+        if let (Some(rows), Some(pos)) = (egui::DragAndDrop::payload::<DragRows>(&ctx), ctx.pointer_latest_pos()) {
+            let n = rows.0.len();
+            let text = if n == 1 { "1 transactie".to_string() } else { format!("{n} transacties") };
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("dnd_count")));
+            let font = egui::FontId::proportional(13.0);
+            let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
+            let r = egui::Rect::from_min_size(pos + egui::vec2(14.0, 14.0), galley.size() + egui::vec2(12.0, 6.0));
+            painter.rect_filled(r, 4.0, Color32::from_rgb(0, 120, 215));
+            painter.galley(r.min + egui::vec2(6.0, 3.0), galley, Color32::WHITE);
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
         let acts = std::mem::take(&mut self.pending);
         for a in acts {
             self.handle(a, &ctx);
