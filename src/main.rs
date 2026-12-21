@@ -10,6 +10,7 @@ mod graph;
 mod import;
 mod learn;
 mod matching;
+mod migrate;
 mod model;
 mod pdf;
 mod period_report;

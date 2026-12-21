@@ -110,6 +110,7 @@ pub struct Dialogs {
     pub transfer: Option<TransferDlg>,
     pub autocat: AutocatDlg,
     pub learn: crate::learn::LearnDlg,
+    pub migrate: crate::migrate::MigrateDlg,
     pub report: ReportDlg,
     pub budget: BudgetDlg,
     pub help: bool,
@@ -241,6 +242,7 @@ impl Dialogs {
             Act::AddAttachment => add_attachment(app),
             Act::Autocat => self.autocat.open(app),
             Act::LearnHistory => self.learn.learn_history(app),
+            Act::Migrate => self.migrate.open(false),
             Act::Report(k) => self.report.open(k),
             Act::Budget => self.budget.open(app),
             Act::Help => self.help = true,
@@ -260,6 +262,7 @@ impl Dialogs {
         self.transfer_window(app, ctx);
         self.autocat.show(app, ctx);
         self.learn.show(app, ctx);
+        self.migrate.show(app, ctx);
         self.report.show(app, ctx);
         self.budget.show(app, ctx);
         self.help_window(ctx);

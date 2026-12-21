@@ -136,6 +136,11 @@ fn appdata_path() -> PathBuf {
     dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("BankTrans2").join("settings.json")
 }
 
+/// settings.json in AppData (where the first versions kept it).
+pub fn appdata_settings() -> PathBuf {
+    appdata_path()
+}
+
 /// The folder of BankTrans2.exe, if the program may write there (not so under Program Files).
 pub fn program_dir() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();

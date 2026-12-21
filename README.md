@@ -16,6 +16,9 @@ Read bank statements, categorise them, filter them and make reports. BankTrans2 
 ## Where your data goes
 Everything stays on your PC. By default `settings.json` and the **Administraties**, **Profiles**, **Backup** and **Import** folders are kept next to `BankTrans2.exe`. Opening and saving an administration starts in the Administraties folder. Save the bank files you want to import in the Import folder (Bestand → Importmap openen); Importeren opens there. Another folder can be set under Instellingen → Import. If the program folder is read-only (for example under Program Files), `settings.json` goes to `%APPDATA%\BankTrans2`, and the folders go to `Documents\BankTrans2`. For a fully portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
 
+## Updating to a new version
+Unzip the new version in its own folder and start it. The first time, it offers to take over everything from a previous version: administrations, backups, the Import folder, import formats, attachments (Bijlagen) and settings. The previous version stays unchanged. This can also be done later with Bestand → Gegevens overnemen.
+
 ## Examples
 The ZIP contains an example administration, `Administraties\Voorbeeld.bt2`, with two years (2024–2025) of made-up transactions sorted into categories, and an example backup of it in `Backup\Voorbeeld_20251231_120000.bac`. Open the administration with Bestand → Open administratie, or the backup with Backup → Backup importeren. All names and account numbers in them are invented.
 

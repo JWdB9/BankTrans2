@@ -110,6 +110,7 @@ pub enum Act {
     CatClearSelected,
     AssignCategory(String),
     LearnHistory,
+    Migrate,
     Types,
     Accounts,
     Budget,
@@ -289,6 +290,8 @@ pub struct App {
 impl App {
     pub fn new(ctx: &egui::Context, start: crate::Start) -> App {
         let shot_mode = start.screenshot.is_some();
+        // the first start of this copy: no settings.json of its own yet
+        let first_run = !shot_mode && !settings::path().is_file();
         let mut settings = if shot_mode { Settings::default() } else { settings::load() };
         if start.dark {
             settings.dark_mode = true;
@@ -366,6 +369,7 @@ impl App {
                 "rekeningen" => app.pending.push(Act::Accounts),
                 "transactietypes" => app.pending.push(Act::Types),
                 "leren" => app.pending.push(Act::LearnHistory),
+                "overnemen" => app.pending.push(Act::Migrate),
                 _ => {}
             }
         }
@@ -382,6 +386,13 @@ impl App {
         }
         if !app.profile_errors.is_empty() {
             app.message = Some(("Importformaten".into(), format!("Niet alle importformaten konden worden gelezen:\n{}", app.profile_errors.join("\n"))));
+        }
+        if first_run {
+            // offer to take everything over from a previous copy (only shown when one is found)
+            app.dlg.migrate.open(true);
+        }
+        if !app.shot_mode {
+            crate::migrate::register();
         }
         app
     }
@@ -1141,6 +1152,10 @@ impl App {
                 }
                 if ui.button("Importmap openen").on_hover_text("De map waarin u bankbestanden zet om te importeren").clicked() {
                     act = Some(Act::OpenImportFolder);
+                }
+                ui.separator();
+                if ui.button("Gegevens overnemen...").on_hover_text("Alles overnemen van een vorige versie van BankTrans2").clicked() {
+                    act = Some(Act::Migrate);
                 }
                 ui.separator();
                 if ui.button("Backup administratie").clicked() {
