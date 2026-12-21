@@ -40,6 +40,14 @@ pub enum Op {
     Text { x: f32, y: f32, size: f32, bold: bool, color: [u8; 3], align: Align, text: String },
     Fill { x: f32, y: f32, w: f32, h: f32, gray: f32 },
     Frame { x: f32, y: f32, w: f32, h: f32 },
+    /// a box filled with a colour
+    Rgb { x: f32, y: f32, w: f32, h: f32, color: [u8; 3] },
+    /// a straight line
+    Line { x1: f32, y1: f32, x2: f32, y2: f32, width: f32, color: [u8; 3] },
+    /// a filled convex polygon
+    Poly { pts: Vec<(f32, f32)>, color: [u8; 3] },
+    /// an open line through the points, with flat ends
+    Path { pts: Vec<(f32, f32)>, width: f32, color: [u8; 3] },
 }
 
 #[derive(Default, Clone)]
@@ -117,6 +125,34 @@ fn page_stream(p: &Page, h: f32) -> String {
             }
             Op::Frame { x, y, w, h: hh } => {
                 s.push_str(&format!("0.5 w 0.35 G {:.2} {:.2} {:.2} {:.2} re S\n", x, h - y - hh, w, hh));
+            }
+            Op::Rgb { x, y, w, h: hh, color } => {
+                let c = color.map(|v| v as f32 / 255.0);
+                s.push_str(&format!("{:.3} {:.3} {:.3} rg {:.2} {:.2} {:.2} {:.2} re f\n", c[0], c[1], c[2], x, h - y - hh, w, hh));
+            }
+            Op::Line { x1, y1, x2, y2, width, color } => {
+                let c = color.map(|v| v as f32 / 255.0);
+                s.push_str(&format!("{width:.2} w {:.3} {:.3} {:.3} RG {:.2} {:.2} m {:.2} {:.2} l S\n", c[0], c[1], c[2], x1, h - y1, x2, h - y2));
+            }
+            Op::Poly { pts, color } => {
+                if let Some(((x0, y0), rest)) = pts.split_first() {
+                    let c = color.map(|v| v as f32 / 255.0);
+                    s.push_str(&format!("{:.3} {:.3} {:.3} rg {:.2} {:.2} m", c[0], c[1], c[2], x0, h - y0));
+                    for (x, y) in rest {
+                        s.push_str(&format!(" {:.2} {:.2} l", x, h - y));
+                    }
+                    s.push_str(" h f\n");
+                }
+            }
+            Op::Path { pts, width, color } => {
+                if let Some(((x0, y0), rest)) = pts.split_first() {
+                    let c = color.map(|v| v as f32 / 255.0);
+                    s.push_str(&format!("q 0 J 1 j {width:.2} w {:.3} {:.3} {:.3} RG {:.2} {:.2} m", c[0], c[1], c[2], x0, h - y0));
+                    for (x, y) in rest {
+                        s.push_str(&format!(" {:.2} {:.2} l", x, h - y));
+                    }
+                    s.push_str(" S Q\n");
+                }
             }
             Op::Text { x, y, size, bold, color, align, text } => {
                 let w = text_width(text, *size, *bold);
@@ -213,15 +249,37 @@ pub fn preview(ui: &mut egui::Ui, doc: &Doc, zoom: f32) {
         painter.rect_filled(r.translate(vec2(3.0, 3.0)), 0.0, Color32::from_gray(70));
         painter.rect_filled(r, 0.0, Color32::WHITE);
         let p = painter.with_clip_rect(r);
-        let at = |x: f32, y: f32| pos2(left + x * zoom, top + y * zoom);
-        for op in &page.ops {
+        draw_ops(&p, &page.ops, pos2(left, top), zoom);
+    }
+}
+
+/// Draws page operations (in points) on screen, `zoom` pixels per point, with `origin` as the page's corner.
+pub fn draw_ops(p: &egui::Painter, ops: &[Op], origin: egui::Pos2, zoom: f32) {
+    let (left, top) = (origin.x, origin.y);
+    let at = |x: f32, y: f32| pos2(left + x * zoom, top + y * zoom);
+    {
+        for op in ops {
             match op {
+                Op::Poly { pts, color } => {
+                    let pts: Vec<egui::Pos2> = pts.iter().map(|(x, y)| at(*x, *y)).collect();
+                    p.add(egui::Shape::convex_polygon(pts, Color32::from_rgb(color[0], color[1], color[2]), Stroke::NONE));
+                }
+                Op::Path { pts, width, color } => {
+                    let pts: Vec<egui::Pos2> = pts.iter().map(|(x, y)| at(*x, *y)).collect();
+                    p.add(egui::Shape::line(pts, Stroke::new(width * zoom, Color32::from_rgb(color[0], color[1], color[2]))));
+                }
                 Op::Fill { x, y, w, h, gray } => {
                     let g = (gray * 255.0) as u8;
                     p.rect_filled(Rect::from_min_size(at(*x, *y), vec2(w * zoom, h * zoom)), 0.0, Color32::from_gray(g));
                 }
                 Op::Frame { x, y, w, h } => {
                     p.rect_stroke(Rect::from_min_size(at(*x, *y), vec2(w * zoom, h * zoom)), 0.0, Stroke::new((0.5 * zoom).max(0.5), Color32::from_gray(90)), egui::StrokeKind::Inside);
+                }
+                Op::Rgb { x, y, w, h, color } => {
+                    p.rect_filled(Rect::from_min_size(at(*x, *y), vec2(w * zoom, h * zoom)), 0.0, Color32::from_rgb(color[0], color[1], color[2]));
+                }
+                Op::Line { x1, y1, x2, y2, width, color } => {
+                    p.line_segment([at(*x1, *y1), at(*x2, *y2)], Stroke::new((width * zoom).max(0.5), Color32::from_rgb(color[0], color[1], color[2])));
                 }
                 Op::Text { x, y, size, bold, color, align, text } => {
                     let a = match align {

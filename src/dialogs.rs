@@ -56,6 +56,8 @@ pub struct AccountsDlg {
     current_text: String,
     start_text: String,
     rename: String,
+    /// Jaarsaldi: the typed official balance per year
+    year_texts: std::collections::HashMap<i32, String>,
 }
 
 #[derive(Default)]
@@ -113,6 +115,7 @@ pub struct Dialogs {
     pub migrate: crate::migrate::MigrateDlg,
     pub report: ReportDlg,
     pub budget: BudgetDlg,
+    pub split: crate::split_dlg::SplitDlg,
     pub help: bool,
     pub about: bool,
 }
@@ -198,7 +201,7 @@ pub fn column_line(ui: &Ui, x: Option<f32>, row: egui::Rect) {
 }
 
 fn window(title: &str) -> egui::Window<'static> {
-    egui::Window::new(title.to_string()).collapsible(false).resizable(true)
+    crate::app::popup(title, egui::Window::new(title.to_string()).collapsible(false).resizable(true))
 }
 
 impl Dialogs {
@@ -210,6 +213,7 @@ impl Dialogs {
                 self.accounts = AccountsDlg { open: true, ..Default::default() };
                 self.accounts.load(app, 0);
             }
+            Act::SplitTx(id) => self.split.open(app, id),
             Act::Types => {
                 self.types = TypesDlg { open: true, ..Default::default() };
                 self.types.load(app, 0);
@@ -255,6 +259,7 @@ impl Dialogs {
         self.import_windows(app, ctx);
         self.profiles.show(app, ctx);
         self.accounts_window(app, ctx);
+        self.split.show(app, ctx);
         self.types_window(app, ctx);
         self.password_window(app, ctx);
         self.settings_window(app, ctx);
@@ -482,7 +487,7 @@ impl Dialogs {
         }
         let mut open = true;
         let af = app.settings.account_format;
-        window("Rekeningen").open(&mut open).default_size([760.0, 440.0]).show(ctx, |ui| {
+        window("Rekeningen").open(&mut open).default_size([820.0, 700.0]).show(ctx, |ui| {
             let mut line = None;
             let row = ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
@@ -626,6 +631,9 @@ impl Dialogs {
                     }
                     ui.add_space(6.0);
                     ui.label(format!("Saldo na de laatste transactie: {}", fmt_amount(app.admin.account_balance(&app.admin.accounts[self.accounts.sel.min(app.admin.accounts.len() - 1)].number, None, false))));
+                    ui.add_space(8.0);
+                    ui.separator();
+                    self.accounts.year_ends(ui, app);
                 });
             });
             column_line(ui, line, row.response.rect);
@@ -1093,7 +1101,7 @@ impl Dialogs {
 }
 
 const HELP: &[(&str, &str)] = &[
-    ("Het scherm", "Links staan Elementenbeheer (categorieën, rekeningen en bewaarde filters), het Filter en de Totalen. In het midden staat de lijst met transacties, onder de lijst de Details van de gekozen transactie en de Grafieken. Vensters kunnen gesloten en via Beeld, Vensters weer geopend worden."),
+    ("Het scherm", "Links staan Elementenbeheer (categorieën, rekeningen en bewaarde filters), het Filter en de Totalen. In het midden staat de lijst met transacties, onder de lijst de Details van de gekozen transactie. Grafieken staan onder Overzichten. Vensters kunnen gesloten en via Beeld, Vensters weer geopend worden."),
     ("Importeren", "Kies Bestand, Importeren en selecteer een of meer bestanden van de bank. Het programma zoekt zelf het importformaat dat bij het bestand past. Transacties die al bestaan worden overgeslagen. Na het importeren worden de nieuwe transacties automatisch gecategoriseerd en (als ingesteld) alleen de laatste import getoond."),
     ("Importformaten", "Elk importformaat is een XML-bestand in de map Profiles (zie Bewerken, Importformaten, Open map). Een formaat beschrijft het scheidingsteken, het datumformaat, het decimaalteken en per kolom welk veld erin staat. Met 'Maak van voorbeeldbestand' wordt een formaat gemaakt uit de kopregel van een bankbestand. Eigen formaten staan vetgedrukt en kunnen met anderen gedeeld worden."),
     ("Categorieën", "Een categorie kan met de rechter muisknop worden toegekend aan de geselecteerde transacties. Een transactie kan over meerdere categorieën worden gesplitst (Details, Categorie(ën)); een extra categorie telt altijd het volledige bedrag mee. Categorieën worden beheerd in Elementenbeheer (rechter muisknop)."),
@@ -1109,12 +1117,103 @@ impl AccountsDlg {
         self.load(app, k);
     }
 
+    /// Jaarsaldi: the official balance on 31 December per year. Filling one in books (or updates)
+    /// a correction on 31 December for the difference with BankTrans2's balance.
+    fn year_ends(&mut self, ui: &mut Ui, app: &mut App) {
+        let Some(number) = app.admin.accounts.get(self.sel).map(|a| a.number.clone()) else { return };
+        ui.label(RichText::new("Jaarsaldi").strong());
+        ui.weak("Vul het officiële saldo op 31 december in (jaarafschrift van de bank). Is het saldo in BankTrans2 anders, dan wordt op 31-12 een correctie geboekt in de categorie 'Correctie'. Leegmaken haalt de correctie weg.");
+        let rows = crate::year_end::rows(&app.admin, &number);
+        if rows.is_empty() {
+            ui.weak("Deze rekening heeft nog geen transacties.");
+            return;
+        }
+        let neg = app.neg();
+        let mut commit: Option<i32> = None;
+        egui::ScrollArea::vertical().id_salt("year_ends").max_height(230.0).show(ui, |ui| {
+            egui::Grid::new("year_grid").num_columns(5).striped(true).spacing([18.0, 4.0]).show(ui, |ui| {
+                for h in ["Jaar", "Officieel saldo 31-12", "Saldo BankTrans2", "Verschil", "Correctie"] {
+                    ui.label(RichText::new(h).strong());
+                }
+                ui.end_row();
+                let amount = |ui: &mut Ui, v: f64| {
+                    let t = RichText::new(fmt_amount(v));
+                    ui.label(if v < -0.0049 { t.color(neg) } else { t });
+                };
+                for r in rows.iter().rev() {
+                    ui.label(r.year.to_string());
+                    let text = self.year_texts.entry(r.year).or_default();
+                    let resp = ui.add(egui::TextEdit::singleline(text).desired_width(110.0).hint_text("invullen").horizontal_align(egui::Align::Max));
+                    if resp.lost_focus() {
+                        commit = Some(r.year);
+                    }
+                    amount(ui, r.computed);
+                    match r.difference() {
+                        Some(d) if d.abs() >= 0.005 => amount(ui, d),
+                        Some(_) => {
+                            ui.label("klopt");
+                        }
+                        None => {
+                            ui.weak("-");
+                        }
+                    }
+                    match r.correction {
+                        Some(c) => amount(ui, c),
+                        None => {
+                            ui.weak("-");
+                        }
+                    };
+                    ui.end_row();
+                }
+            });
+        });
+        // after importing or adding transactions in an earlier year, a correction may no longer fit
+        let stale = rows.iter().any(|r| r.difference().is_some_and(|d| (d - r.correction.unwrap_or(0.0)).abs() >= 0.005));
+        if stale {
+            ui.horizontal(|ui| {
+                ui.colored_label(neg, "Een correctie past niet meer bij het verschil (er zijn transacties bijgekomen of veranderd).");
+                if ui.button("Correcties bijwerken").clicked() {
+                    crate::year_end::apply(&mut app.admin, &number);
+                    app.changed();
+                }
+            });
+        }
+        if let Some(year) = commit {
+            let text = self.year_texts.get(&year).cloned().unwrap_or_default();
+            let acc = &mut app.admin.accounts[self.sel];
+            let before = acc.year_ends.get(&year).copied();
+            let after = if text.trim().is_empty() {
+                None
+            } else {
+                match parse_amount_nl(&text) {
+                    Some(v) => Some(round2(v)),
+                    None => {
+                        app.info("Jaarsaldi", format!("'{}' is geen bedrag.", text.trim()));
+                        self.year_texts.insert(year, before.map(fmt_amount).unwrap_or_default());
+                        return;
+                    }
+                }
+            };
+            if after != before {
+                match after {
+                    Some(v) => acc.year_ends.insert(year, v),
+                    None => acc.year_ends.remove(&year),
+                };
+                crate::year_end::apply(&mut app.admin, &number);
+                app.changed();
+            }
+            self.year_texts.insert(year, after.map(fmt_amount).unwrap_or_default());
+            self.current_text = fmt_amount(app.admin.account_balance(&number, None, false));
+        }
+    }
+
     fn load(&mut self, app: &App, k: usize) {
         self.sel = k;
         if let Some(a) = app.admin.accounts.get(k) {
             self.start_text = fmt_amount(a.start_balance);
             self.current_text = fmt_amount(app.admin.account_balance(&a.number, None, false));
             self.rename = a.number.clone();
+            self.year_texts = a.year_ends.iter().map(|(y, v)| (*y, fmt_amount(*v))).collect();
         }
     }
 }

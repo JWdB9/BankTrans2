@@ -38,7 +38,7 @@ impl AutocatDlg {
             return;
         }
         let mut open = true;
-        egui::Window::new("Categoriseren").open(&mut open).default_size([880.0, 520.0]).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new("Categoriseren").open(&mut open).default_size([880.0, 520.0])).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut app.settings.autocat_advanced, "Uitgebreide criteria");
                 ui.weak("Een transactie die bij precies één categorie past, krijgt die categorie. Handmatig toegekende categorieën blijven staan.");

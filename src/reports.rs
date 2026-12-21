@@ -51,11 +51,15 @@ pub struct ReportDlg {
     pub per_period: crate::period_report::PeriodDlg,
     /// "Transacties" (Overzicht transacties) has its own options window and page preview.
     pub tx: crate::tx_report::TxDlg,
+    /// "Inkomsten/Uitgaven" has its own screen with budget, realisation and a chart.
+    pub io: crate::io_report::IoDlg,
+    /// "Rekeningsaldo's" is a dashboard.
+    pub dash: crate::dashboard::DashDlg,
 }
 
 impl Default for ReportDlg {
     fn default() -> Self {
-        ReportDlg { open: None, period: 0, level: 0, per_period: Default::default(), tx: Default::default() }
+        ReportDlg { open: None, period: 0, level: 0, per_period: Default::default(), tx: Default::default(), io: Default::default(), dash: Default::default() }
     }
 }
 
@@ -249,13 +253,27 @@ impl ReportDlg {
             self.tx.ask = true;
             return;
         }
+        if k == 3 {
+            self.io.open = true;
+            return;
+        }
+        if k == 2 {
+            self.dash.open = true;
+            return;
+        }
+        if k == 12 {
+            // Inkomsten/Uitgaven straight to its print preview (for screenshots)
+            self.io.open = true;
+            self.io.preview = true;
+            return;
+        }
         if k == 10 {
             // straight to the print preview of Overzicht transacties with the last options
             self.tx.preview_now = true;
             return;
         }
         if k == 1 {
-            self.per_period.ask = true;
+            self.per_period.screen.open = true;
             return;
         }
         if k == 11 {
@@ -269,9 +287,19 @@ impl ReportDlg {
     pub fn show(&mut self, app: &mut App, ctx: &Context) {
         self.per_period.show(app, ctx);
         self.tx.show(app, ctx);
+        self.io.show(app, ctx);
+        self.dash.show(app, ctx);
+        if self.open == Some(3) {
+            self.open = None;
+            self.io.open = true;
+        }
+        if self.open == Some(2) {
+            self.open = None;
+            self.dash.open = true;
+        }
         if self.open == Some(1) {
             self.open = None;
-            self.per_period.ask = true;
+            self.per_period.screen.open = true;
         }
         if self.open == Some(0) {
             self.open = None;
@@ -280,7 +308,7 @@ impl ReportDlg {
         let Some(kind) = self.open else { return };
         let mut open = true;
         let mut note: Option<String> = None;
-        egui::Window::new(format!("Overzicht - {}", REPORTS[kind as usize])).id(egui::Id::new("report")).open(&mut open).default_size([760.0, 480.0]).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new(format!("Overzicht - {}", REPORTS[kind as usize])).id(egui::Id::new("report")).open(&mut open).default_size([760.0, 480.0])).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("rep_kind").selected_text(REPORTS[kind as usize]).show_ui(ui, |ui| {
                     for (k, n) in REPORTS.iter().enumerate() {
@@ -360,7 +388,7 @@ impl BudgetDlg {
             self.load_texts(app);
         }
         let mut open = true;
-        egui::Window::new("Budgetteren").open(&mut open).default_size([1000.0, 560.0]).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new("Budgetteren").open(&mut open).default_size([1000.0, 560.0])).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Budget");
                 let cur = app.admin.budgets.get(self.sel).map(|b| format!("{} {}", b.year, b.description)).unwrap_or_else(|| "-".into());

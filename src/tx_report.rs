@@ -635,7 +635,7 @@ impl TxDlg {
         let o = self.opts.as_mut().unwrap();
         let zoom = &mut self.zoom;
         let (report, doc, _) = self.preview.as_ref().unwrap();
-        egui::Window::new("Afdrukvoorbeeld - Overzicht transacties").id(egui::Id::new("tx_preview")).open(&mut open).default_size(size).max_size(size).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new("Afdrukvoorbeeld - Overzicht transacties").id(egui::Id::new("tx_preview")).open(&mut open).default_size(size).max_size(size)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Opslaan als PDF...").on_hover_text("Bewaar als PDF en open het bestand; daar kan het afgedrukt worden").clicked() {
                     action = Some(1);

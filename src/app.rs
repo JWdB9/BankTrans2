@@ -136,6 +136,8 @@ pub enum Act {
     Find,
     FindNext,
     Edit,
+    /// split the transaction with this id over several categories
+    SplitTx(u32),
     Add,
     Copy,
     Delete,
@@ -159,6 +161,49 @@ pub enum ConfirmKind {
 pub struct Confirm {
     pub text: String,
     pub kind: ConfirmKind,
+}
+
+static SCREEN_CENTER: std::sync::Mutex<(f32, f32)> = std::sync::Mutex::new((640.0, 400.0));
+static FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static LAST_SHOWN: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+
+fn set_screen_center(p: egui::Pos2) {
+    if let Ok(mut c) = SCREEN_CENTER.lock() {
+        *c = (p.x, p.y);
+    }
+    FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A pop-up window that opens in the middle of the program each time it is opened
+/// (egui would otherwise put it back where it was last time). While open it can be moved.
+pub fn popup<'a>(key: impl Into<String>, w: egui::Window<'a>) -> egui::Window<'a> {
+    let now = FRAME.load(std::sync::atomic::Ordering::Relaxed);
+    let key = key.into();
+    let fresh = match LAST_SHOWN.lock() {
+        Ok(mut m) => {
+            let m = m.get_or_insert_with(Default::default);
+            let last = m.insert(key, now);
+            !matches!(last, Some(l) if l + 1 >= now)
+        }
+        Err(_) => false,
+    };
+    let w = w.pivot(egui::Align2::CENTER_CENTER).default_pos(screen_center());
+    if fresh {
+        w.current_pos(screen_center())
+    } else {
+        w
+    }
+}
+
+/// The middle of the program window, where pop-up windows open.
+pub fn screen_center() -> egui::Pos2 {
+    let (x, y) = SCREEN_CENTER.lock().map(|c| *c).unwrap_or((640.0, 400.0));
+    egui::pos2(x, y)
+}
+
+/// A pop-up window that first opens in the middle of the program (it can still be moved).
+pub fn centered(w: egui::Window<'_>) -> egui::Window<'_> {
+    w.pivot(egui::Align2::CENTER_CENTER).default_pos(screen_center())
 }
 
 #[derive(Clone, Debug)]
@@ -274,6 +319,8 @@ pub struct App {
     pub find_text: String,
     pub scroll_to: Option<usize>,
     pub bottom_tab: u8,
+    /// a pending "open the category tree to level n" (level, frames left)
+    pub cat_levels: Option<(u8, u8)>,
     pub graph: crate::graph::GraphState,
     pub show_elements: bool,
     pub show_filter: bool,
@@ -337,6 +384,8 @@ impl App {
             find_text: String::new(),
             scroll_to: None,
             bottom_tab: 0,
+            // the category tree opens to the 3rd level at the start
+            cat_levels: Some((3, 4)),
             graph: Default::default(),
             show_elements: true,
             show_filter: true,
@@ -369,11 +418,18 @@ impl App {
             match w.to_lowercase().as_str() {
                 "categoriseren" => app.pending.push(Act::Autocat),
                 "rekeningen" => app.pending.push(Act::Accounts),
+                "jaarsaldi" => app.pending.push(Act::Accounts),
+
                 "transactietypes" => app.pending.push(Act::Types),
                 "leren" => app.pending.push(Act::LearnHistory),
                 "overnemen" => app.pending.push(Act::Migrate),
                 "overzicht" => app.pending.push(Act::Report(0)),
                 "overzicht-voorbeeld" => app.pending.push(Act::Report(10)),
+                "inkomsten" => app.pending.push(Act::Report(3)),
+                "dashboard" => app.pending.push(Act::Report(2)),
+                "totalen" => app.pending.push(Act::Report(1)),
+                "niveau3" => app.cat_levels = Some((3, 4)),
+                "inkomsten-afdruk" => app.pending.push(Act::Report(12)),
                 // apply a column header command at the start (for screenshots)
                 "kolommen-passen" => ctx.data_mut(|d| { d.insert_temp(egui::Id::new("col_cmd"), 1u8); }),
                 "kolommen-optimaal" => ctx.data_mut(|d| { d.insert_temp(egui::Id::new("col_cmd"), 2u8); }),
@@ -385,6 +441,21 @@ impl App {
         }
         if app.shot_mode {
             app.load_demo();
+            if start.windows.iter().any(|w| w.eq_ignore_ascii_case("splitsen")) {
+                // demo: the split window for a supermarket payment, partly filled in
+                if let Some(t) = app.admin.transactions.iter().find(|t| t.amount < -60.0 && t.amount > -100.0) {
+                    app.pending.push(Act::SplitTx(t.id));
+                }
+            }
+            if start.windows.iter().any(|w| w.eq_ignore_ascii_case("jaarsaldi")) {
+                // demo: an official year-end balance 25,00 above BankTrans2's
+                if let Some(num) = app.admin.accounts.first().map(|a| a.number.clone()) {
+                    let b = crate::year_end::balance_without_correction(&app.admin, &num, 2024);
+                    app.admin.accounts[0].year_ends.insert(2024, round2(b + 25.0));
+                    crate::year_end::apply(&mut app.admin, &num);
+                    app.needs_refresh = true;
+                }
+            }
         } else if let Some(p) = start.open {
             app.open_path(&p);
         } else if app.settings.auto_open && !app.settings.file_name.is_empty() && Path::new(&app.settings.file_name).exists() {
@@ -1148,6 +1219,9 @@ impl App {
         let size = self.settings.font_size;
         ctx.global_style_mut(|s| {
             use egui::{FontFamily, FontId, TextStyle};
+            // hover help on buttons shows almost at once (egui waits 0.5 s by default)
+            s.interaction.tooltip_delay = 0.1;
+            s.interaction.show_tooltips_only_when_still = false;
             s.text_styles = [
                 (TextStyle::Small, FontId::new(size - 2.0, FontFamily::Proportional)),
                 (TextStyle::Body, FontId::new(size, FontFamily::Proportional)),
@@ -1400,14 +1474,33 @@ impl App {
         ui.separator();
     }
 
+    /// Right-click choices that open the category tree to a level (0 = all closed, 99 = all open).
+    fn level_menu(ui: &mut egui::Ui, target: &mut Option<(u8, u8)>) {
+        for (label, level) in [("Open tot 2e niveau", 2u8), ("Open tot 3e niveau", 3), ("Alles uitklappen", 99), ("Alles inklappen", 0)] {
+            if ui.button(label).clicked() {
+                // kept for a few frames, so groups that open now also set their subgroups
+                *target = Some((level, 4));
+                ui.close();
+            }
+        }
+    }
+
     fn elements(&mut self, ui: &mut egui::Ui) {
+        if let Some((level, frames)) = self.cat_levels {
+            self.cat_levels = if frames > 1 { Some((level, frames - 1)) } else { None };
+            ui.ctx().request_repaint();
+        }
         let mut open = self.show_elements;
         Self::dock_title(ui, "Elementenbeheer", &mut open);
         self.show_elements = open;
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             let ctx = ui.ctx().clone();
             // categories
-            egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, ui.make_persistent_id("el_cats"), self.settings.expand_category)
+            let mut cats_state = egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, ui.make_persistent_id("el_cats"), self.settings.expand_category);
+            if self.cat_levels.is_some_and(|(level, _)| level > 0) {
+                cats_state.set_open(true);
+            }
+            cats_state
                 .show_header(ui, |ui| {
                     let r = ui.add(egui::Label::new(RichText::new("Categorieën").strong()).sense(egui::Sense::click()));
                     r.context_menu(|ui| {
@@ -1424,6 +1517,8 @@ impl App {
                             self.pending.push(Act::Autocat);
                             ui.close();
                         }
+                        ui.separator();
+                        Self::level_menu(ui, &mut self.cat_levels);
                     });
                 })
                 .body(|ui| {
@@ -1609,6 +1704,8 @@ impl App {
                         ui.close();
                     }
                     ui.separator();
+                    Self::level_menu(ui, &mut app.cat_levels);
+                    ui.separator();
                     if ui.button("Criteria...").clicked() {
                         app.cat_selected = Some(c);
                         app.pending.push(Act::Autocat);
@@ -1618,7 +1715,13 @@ impl App {
             };
             if has_children {
                 let id = ui.make_persistent_id(("cat", c, name.as_str()));
-                egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
+                let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+                // "Open tot 2e/3e niveau", "Alles uitklappen/inklappen" from the right-click menu
+                if let Some((level, _)) = self.cat_levels {
+                    let open = level == 99 || crate::period_screen::cat_depth(&self.admin, c) + 1 < level as usize;
+                    state.set_open(open);
+                }
+                state
                     .show_header(ui, |ui| header(ui, self))
                     .body(|ui| self.cat_tree(ui, Some(c)));
             } else {
@@ -1627,6 +1730,70 @@ impl App {
                     header(ui, self);
                 });
             }
+        }
+    }
+
+    /// The date and account part of the main filter, in two short rows (for the overview screens).
+    /// It changes the same filter as the Filter panel.
+    pub fn compact_filter(&mut self, ui: &mut egui::Ui) {
+        let mut apply = false;
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                ui.label(if self.settings.filter_posted { "Boekingsdatum" } else { "Rentedatum" });
+                let mut p = self.filter.period as usize;
+                egui::ComboBox::from_id_salt(ui.id().with("cf_period")).width(120.0).selected_text(PERIODS[p.min(6)]).show_ui(ui, |ui| {
+                    for (k, name) in PERIODS.iter().enumerate() {
+                        ui.selectable_value(&mut p, k, *name);
+                    }
+                });
+                if p as u8 != self.filter.period {
+                    self.filter.period = p as u8;
+                    if p > 0 {
+                        if let Some((a, b)) = crate::matching::period_range(p as u8, Local::now().date_naive()) {
+                            self.ftext.date_from = fmt_date(a);
+                            self.ftext.date_to = fmt_date(b);
+                        }
+                    }
+                    self.needs_refresh = true;
+                }
+                let manual = self.filter.period == 0;
+                let r = ui.add_enabled(manual, egui::TextEdit::singleline(&mut self.ftext.date_from).desired_width(104.0).hint_text("dd/mm/jjjj"));
+                self.ftext_pending |= r.changed();
+                apply |= r.lost_focus();
+                ui.label("t/m");
+                let r = ui.add_enabled(manual && !self.filter.dates_linked, egui::TextEdit::singleline(&mut self.ftext.date_to).desired_width(104.0).hint_text("dd/mm/jjjj"));
+                self.ftext_pending |= r.changed();
+                apply |= r.lost_focus();
+            });
+            ui.horizontal(|ui| {
+                ui.label("Rekening");
+                let acc_text = match &self.filter.account {
+                    AccFilter::None => "- Alle rekeningen -".to_string(),
+                    AccFilter::Tree => "- Selectie in Elementenbeheer -".to_string(),
+                    AccFilter::One(n) => {
+                        let d = self.admin.accounts.iter().find(|a| &a.number == n).map(|a| a.description.clone()).unwrap_or_default();
+                        let num = fmt_account(n, self.settings.account_format);
+                        if d.is_empty() { num } else { format!("{num}  {d}") }
+                    }
+                };
+                let mut acc = self.filter.account.clone();
+                egui::ComboBox::from_id_salt(ui.id().with("cf_acc")).width(320.0).selected_text(acc_text).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut acc, AccFilter::None, "- Alle rekeningen -");
+                    for a in &self.admin.accounts {
+                        let num = fmt_account(&a.number, self.settings.account_format);
+                        let t = if a.description.is_empty() { num } else { format!("{num}  {}", a.description) };
+                        ui.selectable_value(&mut acc, AccFilter::One(a.number.clone()), t);
+                    }
+                });
+                if acc != self.filter.account {
+                    self.filter.account = acc;
+                    self.tree_accs.clear();
+                    self.needs_refresh = true;
+                }
+            });
+        });
+        if apply && self.ftext_pending {
+            self.apply_filter_text();
         }
     }
 
@@ -2188,6 +2355,7 @@ impl eframe::App for App {
             self.refresh();
         }
         self.update_title(&ctx);
+        set_screen_center(ctx.content_rect().center());
 
         egui::Panel::top("menu").show(ui, |ui| self.menus(ui));
         if self.show_toolbar {
@@ -2219,26 +2387,15 @@ impl eframe::App for App {
         if self.show_details {
             egui::Panel::bottom("details").resizable(true).default_size(300.0).min_size(160.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(if self.bottom_tab == 0 { "Details" } else { "Grafieken" }).strong());
+                    ui.label(RichText::new("Details").strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add(egui::Button::new("✕").frame(false).small()).on_hover_text("Sluiten").clicked() {
                             self.show_details = false;
                         }
                     });
                 });
-                egui::Panel::bottom("detail_tabs").show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.bottom_tab, 0, "Details");
-                        ui.selectable_value(&mut self.bottom_tab, 1, "Grafieken");
-                    });
-                });
-                egui::CentralPanel::default().show(ui, |ui| {
-                    if self.bottom_tab == 0 {
-                        crate::details::show(ui, self);
-                    } else {
-                        crate::graph::show(ui, self);
-                    }
-                });
+                // only Details: the charts are in Overzichten (Rekeningsaldo's, Inkomsten/Uitgaven)
+                egui::CentralPanel::default().show(ui, |ui| crate::details::show(ui, self));
             });
         }
         egui::CentralPanel::default().show(ui, |ui| crate::table::show(ui, self));

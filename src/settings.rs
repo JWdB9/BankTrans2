@@ -65,6 +65,8 @@ pub struct Settings {
     pub recent_files: Vec<String>,
     /// the last choices in Overzicht transacties
     pub tx_report: crate::tx_report::TxOpts,
+    /// Inkomsten/Uitgaven: 0 Dag, 1 Week, 2 Maand, 3 Kwartaal, 4 Jaar
+    pub io_period: u8,
 }
 
 impl Default for Settings {
@@ -118,6 +120,7 @@ impl Default for Settings {
             hide_info: Vec::new(),
             dark_mode: false,
             tx_report: Default::default(),
+            io_period: 2,
         }
     }
 }

@@ -301,6 +301,9 @@ pub struct Account {
     /// Columns shown in "Specificatie", in order: 0 Omschrijving, 1 Opmerkingen, 2 Ten name van
     #[serde(default = "default_spec")]
     pub spec: Vec<u8>,
+    /// Official balance on 31 December per year (from the bank's year-end statement), see year_end.rs
+    #[serde(default)]
+    pub year_ends: std::collections::BTreeMap<i32, f64>,
 }
 
 fn default_spec() -> Vec<u8> {
@@ -319,6 +322,7 @@ impl Account {
             archive_datetime: false,
             archive_move: false,
             spec: default_spec(),
+            year_ends: Default::default(),
         }
     }
 }

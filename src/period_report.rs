@@ -66,6 +66,8 @@ impl Default for Opts {
 
 #[derive(Default)]
 pub struct PeriodDlg {
+    /// the screen with the table, the course and the rings
+    pub screen: crate::period_screen::PeriodScreen,
     pub ask: bool,
     opts: Opts,
     /// the report and its pages as last laid out (paper, landscape)
@@ -88,7 +90,7 @@ fn label(k: (i32, u32), p: u8) -> String {
 }
 
 /// All periods from the first to the last, also the empty ones in between.
-fn fill(keys: &[(i32, u32)], p: u8) -> Vec<(i32, u32)> {
+pub fn fill(keys: &[(i32, u32)], p: u8) -> Vec<(i32, u32)> {
     let (Some(&first), Some(&last)) = (keys.first(), keys.last()) else { return Vec::new() };
     let per_year = match p {
         0 => 12,
@@ -379,6 +381,11 @@ impl Report {
 
 impl PeriodDlg {
     pub fn show(&mut self, app: &mut App, ctx: &Context) {
+        if self.screen.show(app, ctx) {
+            // Afdrukken on the screen: the print options with the same period
+            self.opts.period = self.screen.period;
+            self.ask = true;
+        }
         if self.preview_now {
             self.preview_now = false;
             let report = build(app, &self.opts);
@@ -500,8 +507,11 @@ impl PeriodDlg {
         let (paper, landscape) = (&mut self.opts.paper, &mut self.opts.landscape);
         let zoom = &mut self.zoom;
         let (_, doc, _) = self.preview.as_ref().unwrap();
-        egui::Window::new("Afdrukvoorbeeld").open(&mut open).default_size(size).max_size(size).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new("Afdrukvoorbeeld").open(&mut open).default_size(size).max_size(size)).show(ctx, |ui| {
             ui.horizontal(|ui| {
+                if ui.button("🖨 Afdrukken...").on_hover_text("Kies een printer en druk af op het gekozen papier").clicked() {
+                    action = Some(3);
+                }
                 if ui.button("Opslaan als PDF...").on_hover_text("Bewaar als PDF en open het bestand; daar kan het afgedrukt worden").clicked() {
                     action = Some(1);
                 }
@@ -544,6 +554,11 @@ impl PeriodDlg {
             Some(0) => {
                 self.ask = true;
                 self.preview = None;
+            }
+            Some(3) => {
+                if let Some((_, doc, _)) = self.preview.as_ref() {
+                    crate::print::print_or_tell(app, doc, self.opts.paper, self.opts.landscape, TITLE);
+                }
             }
             Some(d) => {
                 let ext = if d == 1 { "pdf" } else { "csv" };

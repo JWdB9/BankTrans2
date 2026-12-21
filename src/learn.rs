@@ -241,7 +241,7 @@ impl LearnDlg {
         let Some(list) = &mut self.history else { return };
         let mut open = true;
         let mut apply = false;
-        egui::Window::new("Leer van eerdere keuzes").open(&mut open).default_size([640.0, 460.0]).show(ctx, |ui| {
+        crate::app::popup(concat!(file!(), line!()), egui::Window::new("Leer van eerdere keuzes").open(&mut open).default_size([640.0, 460.0])).show(ctx, |ui| {
             if list.is_empty() {
                 ui.label("Er zijn geen nieuwe criteria gevonden. Een voorstel komt pas als een tegenrekening of naam minstens 3 keer met de hand dezelfde categorie kreeg.");
                 return;

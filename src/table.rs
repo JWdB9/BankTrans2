@@ -419,6 +419,10 @@ fn row_menu(ui: &mut Ui, app: &mut App, i: usize) {
         app.pending.push(Act::CatSelected);
         ui.close();
     }
+    if ui.button("Splitsen...").on_hover_text("Het bedrag verdelen over 2, 3, 4, 5 of meer delen, elk met een eigen bedrag en categorie").clicked() {
+        app.pending.push(Act::SplitTx(app.admin.transactions[i].id));
+        ui.close();
+    }
     ui.separator();
     if ui.button("Aanpassen").clicked() {
         app.pending.push(Act::Edit);
