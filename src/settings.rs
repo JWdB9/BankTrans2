@@ -188,6 +188,15 @@ pub fn default_backup_dir() -> PathBuf {
     program_dir().unwrap_or_else(documents_dir).join("Backup")
 }
 
+/// The Administraties folder (.bt2 files): in the portable data folder if there is one, else next
+/// to the program, else (program folder read-only) Documents\BankTrans2\Administraties.
+pub fn default_admin_dir() -> PathBuf {
+    if let Some(d) = portable_dir() {
+        return d;
+    }
+    program_dir().unwrap_or_else(documents_dir).join("Administraties")
+}
+
 pub fn default_data_dir() -> PathBuf {
     if let Some(d) = portable_dir() {
         return d;

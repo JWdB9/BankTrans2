@@ -13,10 +13,10 @@ Read bank statements, categorise them, filter them and make reports. BankTrans2 
 - Saved filters, reports with CSV export, budget, graphs, and a print preview of totals per period (PDF).
 
 ## Where your data goes
-Everything stays on your PC. By default `settings.json`, the **Profiles** folder and the **Backup** folder are kept next to `BankTrans2.exe`. If the program folder is read-only (for example under Program Files), `settings.json` goes to `%APPDATA%\BankTrans2`, and Profiles and Backup go to `Documents\BankTrans2`. For a fully portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
+Everything stays on your PC. By default `settings.json` and the **Administraties**, **Profiles** and **Backup** folders are kept next to `BankTrans2.exe`. Opening and saving an administration starts in the Administraties folder. If the program folder is read-only (for example under Program Files), `settings.json` goes to `%APPDATA%\BankTrans2`, and the three folders go to `Documents\BankTrans2`. For a fully portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
 
 ## Examples
-The ZIP contains an example administration, `Voorbeeld.bt2`, with two years (2024–2025) of made-up transactions sorted into categories, and an example backup of it in `Backup\Voorbeeld_20251231_120000.bac`. Open the administration with Bestand → Open administratie, or the backup with Backup → Backup importeren. All names and account numbers in them are invented.
+The ZIP contains an example administration, `Administraties\Voorbeeld.bt2`, with two years (2024–2025) of made-up transactions sorted into categories, and an example backup of it in `Backup\Voorbeeld_20251231_120000.bac`. Open the administration with Bestand → Open administratie, or the backup with Backup → Backup importeren. All names and account numbers in them are invented.
 
 ## Import profiles
 Import formats are plain XML files in the **Profiles** folder. Add or share a profile by dropping its XML file in that folder, and edit them in Bewerken → Importformaten. The formats that come with the program follow the banks' published export layouts; check a profile against a real file from your bank.

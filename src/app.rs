@@ -334,6 +334,9 @@ impl App {
         if start.show_period {
             app.pending.push(Act::Report(11));
         }
+        if !app.shot_mode {
+            let _ = std::fs::create_dir_all(app.admin_dir());
+        }
         if app.shot_mode {
             app.load_demo();
         } else if let Some(p) = start.open {
@@ -539,6 +542,16 @@ impl App {
         self.path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Naamloos".into())
     }
 
+    /// Where the open and save dialogs for administrations start: the data folder set in the
+    /// settings, otherwise the Administraties folder.
+    pub fn admin_dir(&self) -> PathBuf {
+        if !self.settings.data_dir.is_empty() {
+            PathBuf::from(&self.settings.data_dir)
+        } else {
+            settings::default_admin_dir()
+        }
+    }
+
     pub fn data_dir(&self) -> PathBuf {
         if !self.settings.data_dir.is_empty() {
             PathBuf::from(&self.settings.data_dir)
@@ -695,7 +708,7 @@ impl App {
     }
 
     pub fn save_as(&mut self) -> bool {
-        let mut d = rfd::FileDialog::new().add_filter("BankTrans2 administratie", &["bt2"]).set_directory(self.data_dir());
+        let mut d = rfd::FileDialog::new().add_filter("BankTrans2 administratie", &["bt2"]).set_directory(self.admin_dir());
         if let Some(p) = &self.path {
             if let Some(n) = p.file_name() {
                 d = d.set_file_name(n.to_string_lossy().to_string());
@@ -768,7 +781,7 @@ impl App {
                     if let Some(p) = rfd::FileDialog::new()
                         .add_filter("BankTrans administratie", &["bt2", "bav", "bac"])
                         .add_filter("Alle bestanden", &["*"])
-                        .set_directory(self.data_dir())
+                        .set_directory(self.admin_dir())
                         .pick_file()
                     {
                         self.open_path(&p);

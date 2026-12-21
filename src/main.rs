@@ -78,13 +78,14 @@ fn main() -> eframe::Result {
     eframe::run_native("BankTrans2", options, Box::new(move |cc| Ok(Box::new(app::App::new(&cc.egui_ctx, start)))))
 }
 
-/// `--write-examples dir`: writes the example administration Voorbeeld.bt2 and an example backup
+/// `--write-examples dir`: writes the example administration Administraties/Voorbeeld.bt2 and an example backup
 /// Backup/Voorbeeld_20251231_120000.bac (read-only, like every backup) for the release ZIP.
 fn write_examples(dir: &std::path::Path) -> Result<(), String> {
     let admin = app::demo_admin();
     let data = serde_json::to_vec(&admin).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir.join("Backup")).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("Voorbeeld.bt2"), &data).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir.join("Administraties")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("Administraties").join("Voorbeeld.bt2"), &data).map_err(|e| e.to_string())?;
     let bac = dir.join("Backup").join("Voorbeeld_20251231_120000.bac");
     std::fs::write(&bac, &data).map_err(|e| e.to_string())?;
     let mut perm = std::fs::metadata(&bac).map_err(|e| e.to_string())?.permissions();
@@ -98,7 +99,7 @@ mod tests {
     fn examples_open_again() {
         let dir = std::env::temp_dir().join(format!("bt2-examples-{}", std::process::id()));
         super::write_examples(&dir).unwrap();
-        for f in [dir.join("Voorbeeld.bt2"), dir.join("Backup").join("Voorbeeld_20251231_120000.bac")] {
+        for f in [dir.join("Administraties").join("Voorbeeld.bt2"), dir.join("Backup").join("Voorbeeld_20251231_120000.bac")] {
             let a: crate::model::Admin = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
             assert_eq!(a.transactions.len(), 541);
             assert!(a.transactions.iter().filter(|t| t.single_category().is_some()).count() > 500);
