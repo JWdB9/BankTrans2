@@ -11,6 +11,7 @@ mod import;
 mod learn;
 mod matching;
 mod migrate;
+mod tx_report;
 mod model;
 mod pdf;
 mod period_report;

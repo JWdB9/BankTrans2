@@ -49,11 +49,13 @@ pub struct ReportDlg {
     level: usize,
     /// "Totalen per periode" has its own options window and page preview.
     pub per_period: crate::period_report::PeriodDlg,
+    /// "Transacties" (Overzicht transacties) has its own options window and page preview.
+    pub tx: crate::tx_report::TxDlg,
 }
 
 impl Default for ReportDlg {
     fn default() -> Self {
-        ReportDlg { open: None, period: 0, level: 0, per_period: Default::default() }
+        ReportDlg { open: None, period: 0, level: 0, per_period: Default::default(), tx: Default::default() }
     }
 }
 
@@ -243,6 +245,15 @@ pub fn save_csv(t: &Table, name: &str) -> Option<String> {
 
 impl ReportDlg {
     pub fn open(&mut self, k: u8) {
+        if k == 0 {
+            self.tx.ask = true;
+            return;
+        }
+        if k == 10 {
+            // straight to the print preview of Overzicht transacties with the last options
+            self.tx.preview_now = true;
+            return;
+        }
         if k == 1 {
             self.per_period.ask = true;
             return;
@@ -257,9 +268,14 @@ impl ReportDlg {
 
     pub fn show(&mut self, app: &mut App, ctx: &Context) {
         self.per_period.show(app, ctx);
+        self.tx.show(app, ctx);
         if self.open == Some(1) {
             self.open = None;
             self.per_period.ask = true;
+        }
+        if self.open == Some(0) {
+            self.open = None;
+            self.tx.ask = true;
         }
         let Some(kind) = self.open else { return };
         let mut open = true;

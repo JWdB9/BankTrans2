@@ -63,6 +63,8 @@ pub struct Settings {
     pub dark_mode: bool,
     /// the last administrations that were opened or saved, newest first (shown in Bestand)
     pub recent_files: Vec<String>,
+    /// the last choices in Overzicht transacties
+    pub tx_report: crate::tx_report::TxOpts,
 }
 
 impl Default for Settings {
@@ -115,6 +117,7 @@ impl Default for Settings {
             graph_extra: false,
             hide_info: Vec::new(),
             dark_mode: false,
+            tx_report: Default::default(),
         }
     }
 }
