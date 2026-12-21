@@ -296,9 +296,9 @@ pub fn shipped() -> Vec<Profile> {
     v
 }
 
-/// The Profiles folder: "Profiles" next to the program when that folder can be written
-/// (a portable copy), then "Profiles" in the portable data folder (see settings::portable_dir),
-/// otherwise Documents/BankTrans2/Profiles.
+/// The Profiles folder: an existing "Profiles" next to the program, then "Profiles" in the portable
+/// data folder (see settings::portable_dir), then a new "Profiles" next to the program when that
+/// folder can be written, otherwise Documents/BankTrans2/Profiles.
 pub fn folder() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -311,7 +311,20 @@ pub fn folder() -> PathBuf {
     if let Some(d) = crate::settings::portable_dir() {
         return d.join("Profiles");
     }
-    dirs::document_dir().unwrap_or_else(|| PathBuf::from(".")).join("BankTrans2").join("Profiles")
+    let documents = crate::settings::documents_dir().join("Profiles");
+    let Some(dir) = crate::settings::program_dir() else { return documents };
+    let p = dir.join("Profiles");
+    // first start next to the program: take over the profiles an older version kept in Documents
+    if !p.exists() && documents.is_dir() && std::fs::create_dir_all(&p).is_ok() {
+        if let Ok(entries) = std::fs::read_dir(&documents) {
+            for e in entries.flatten() {
+                if e.path().is_file() {
+                    let _ = std::fs::copy(e.path(), p.join(e.file_name()));
+                }
+            }
+        }
+    }
+    p
 }
 
 /// Shipped profiles are written into the folder once (marked in "shipped.txt"), so they can be seen and changed there.

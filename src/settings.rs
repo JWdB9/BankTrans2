@@ -134,7 +134,7 @@ fn appdata_path() -> PathBuf {
 }
 
 /// The folder of BankTrans2.exe, if the program may write there (not so under Program Files).
-fn program_dir() -> Option<PathBuf> {
+pub fn program_dir() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     if dir.join("settings.json").is_file() {
         return Some(dir);
@@ -172,6 +172,20 @@ pub fn save(s: &Settings) {
     if let Ok(t) = serde_json::to_string_pretty(s) {
         let _ = std::fs::write(p, t);
     }
+}
+
+/// Documents\BankTrans2: where files go when the program folder is read-only.
+pub fn documents_dir() -> PathBuf {
+    dirs::document_dir().unwrap_or_else(|| PathBuf::from(".")).join("BankTrans2")
+}
+
+/// The Backup folder when none is set: in the portable data folder if there is one, else next to
+/// the program, else (program folder read-only) Documents\BankTrans2\Backup.
+pub fn default_backup_dir() -> PathBuf {
+    if let Some(d) = portable_dir() {
+        return d.join("Backup");
+    }
+    program_dir().unwrap_or_else(documents_dir).join("Backup")
 }
 
 pub fn default_data_dir() -> PathBuf {

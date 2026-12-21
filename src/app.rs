@@ -350,36 +350,7 @@ impl App {
 
     /// Made-up demo data (assets/demo.csv), used for the screenshot.
     fn load_demo(&mut self) {
-        let mut admin = Admin::new_default();
-        let rows = crate::import::split_delimited(include_str!("../assets/demo.csv"), ',', '"');
-        if let Some(p) = self.profiles.iter().find(|p| p.name == "ING" && p.version == "2010-01").cloned() {
-            if let Some(start) = crate::import::fits(&p, &rows) {
-                let parsed = crate::import::parse(&p, &rows, start, None);
-                for mut t in parsed.transactions {
-                    t.id = admin.alloc_id();
-                    admin.transactions.push(t);
-                }
-            }
-        }
-        admin.ensure_accounts();
-        // sort the demo transactions into categories by a word in the description
-        let rules: [(&str, &str); 26] = [
-            ("VAKANTIEGELD", "Vakantiegeld"), ("WERKGEVER", "Salaris"), ("WOONSTICHTING", "Huur of hypotheek"),
-            ("ENERGIEBEDRIJF", "Energie"), ("ZORGVERZEKERAAR", "Zorgverzekering"), ("INTERNETPROVIDER", "Internet en tv"),
-            ("MOBIEL", "Mobiel"), ("STREAMINGDIENST", "Streaming"), ("BANKKOSTEN", "Bankkosten"), ("SPAARREKENING", "Sparen"),
-            ("SUPERMARKT", "Supermarkt"), ("VERSMARKT", "Supermarkt"), ("BAKKERIJ", "Supermarkt"), ("TANKSTATION", "Brandstof"),
-            ("DROGIST", "Drogist"), ("GELDAUTOMAAT", "Contant geld"), ("KAPPER", "Kapper"), ("RESTAURANT", "Uit eten"),
-            ("GEMEENTE", "Gemeentelijke belastingen"), ("WATERSCHAP", "Waterschap"), ("BELASTINGDIENST", "Teruggave belasting"),
-            ("AUTOGARAGE", "Onderhoud auto"), ("VAKANTIEPARK", "Vakantie"), ("VLIEGTICKETS", "Vakantie"), ("HOTEL", "Vakantie"),
-            ("SPEELGOEDWINKEL", "Cadeaus"),
-        ];
-        for t in &mut admin.transactions {
-            let d = t.description.to_uppercase();
-            if let Some((_, cat)) = rules.iter().find(|(word, _)| d.contains(word)) {
-                t.set_category(cat);
-            }
-        }
-        self.admin = admin;
+        self.admin = demo_admin();
         self.needs_refresh = true;
     }
 
@@ -743,7 +714,11 @@ impl App {
 
     pub fn backup_dir(&self) -> PathBuf {
         if self.admin.backup_dir.is_empty() {
-            self.data_dir().join("Backup")
+            if self.settings.data_dir.is_empty() {
+                settings::default_backup_dir()
+            } else {
+                self.data_dir().join("Backup")
+            }
         } else {
             PathBuf::from(&self.admin.backup_dir)
         }
@@ -2092,4 +2067,39 @@ impl eframe::App for App {
         self.dlg = d;
         self.screenshot_step(&ctx);
     }
+}
+
+/// Two years of made-up transactions (assets/demo.csv), sorted into categories.
+/// Used for the screenshot and for the example administration (`--write-examples`).
+pub fn demo_admin() -> Admin {
+    let mut admin = Admin::new_default();
+    let rows = crate::import::split_delimited(include_str!("../assets/demo.csv"), ',', '"');
+    if let Some(p) = crate::profiles::shipped().into_iter().find(|p| p.name == "ING" && p.version == "2010-01") {
+        if let Some(start) = crate::import::fits(&p, &rows) {
+            let parsed = crate::import::parse(&p, &rows, start, None);
+            for mut t in parsed.transactions {
+                t.id = admin.alloc_id();
+                admin.transactions.push(t);
+            }
+        }
+    }
+    admin.ensure_accounts();
+    // sort the demo transactions into categories by a word in the description
+    let rules: [(&str, &str); 26] = [
+        ("VAKANTIEGELD", "Vakantiegeld"), ("WERKGEVER", "Salaris"), ("WOONSTICHTING", "Huur of hypotheek"),
+        ("ENERGIEBEDRIJF", "Energie"), ("ZORGVERZEKERAAR", "Zorgverzekering"), ("INTERNETPROVIDER", "Internet en tv"),
+        ("MOBIEL", "Mobiel"), ("STREAMINGDIENST", "Streaming"), ("BANKKOSTEN", "Bankkosten"), ("SPAARREKENING", "Sparen"),
+        ("SUPERMARKT", "Supermarkt"), ("VERSMARKT", "Supermarkt"), ("BAKKERIJ", "Supermarkt"), ("TANKSTATION", "Brandstof"),
+        ("DROGIST", "Drogist"), ("GELDAUTOMAAT", "Contant geld"), ("KAPPER", "Kapper"), ("RESTAURANT", "Uit eten"),
+        ("GEMEENTE", "Gemeentelijke belastingen"), ("WATERSCHAP", "Waterschap"), ("BELASTINGDIENST", "Teruggave belasting"),
+        ("AUTOGARAGE", "Onderhoud auto"), ("VAKANTIEPARK", "Vakantie"), ("VLIEGTICKETS", "Vakantie"), ("HOTEL", "Vakantie"),
+        ("SPEELGOEDWINKEL", "Cadeaus"),
+    ];
+    for t in &mut admin.transactions {
+        let d = t.description.to_uppercase();
+        if let Some((_, cat)) = rules.iter().find(|(word, _)| d.contains(word)) {
+            t.set_category(cat);
+        }
+    }
+    admin
 }
