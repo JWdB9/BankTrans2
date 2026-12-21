@@ -151,6 +151,21 @@ fn header_menu(ui: &mut Ui, app: &mut App, c: usize) {
             }
         }
     }
+    if ui.button("Alle kolommen tonen").clicked() {
+        app.settings.hidden_columns.clear();
+        ui.close();
+    }
+    ui.separator();
+    if ui.button("Kolombreedte optimaliseren").on_hover_text("Deze kolom zo breed dat alle inhoud zichtbaar is").clicked() {
+        app.settings.column_widths[c] = fit_width(ui, app, c);
+        ui.close();
+    }
+    if ui.button("Alle kolombreedtes optimaliseren").on_hover_text("Alle zichtbare kolommen zo breed dat alle inhoud zichtbaar is").clicked() {
+        for k in visible_columns(app) {
+            app.settings.column_widths[k] = fit_width(ui, app, k);
+        }
+        ui.close();
+    }
     ui.separator();
     let mut order: Vec<usize> = visible_columns(app);
     let pos = order.iter().position(|&x| x == c);
@@ -175,6 +190,29 @@ fn header_menu(ui: &mut Ui, app: &mut App, c: usize) {
         app.settings.column_widths = COL_W.to_vec();
         ui.close();
     }
+}
+
+/// The width that shows the header and the full text of every shown row in column `c`.
+fn fit_width(ui: &Ui, app: &App, c: usize) -> f32 {
+    let font = FontId::proportional(app.settings.font_size);
+    let measure = |s: &str| ui.painter().layout_no_wrap(s.replace('\n', " "), font.clone(), Color32::BLACK).size().x;
+    // room for the header text plus a sort arrow
+    let mut w = measure(&format!("{} ▼", COLS[c])) + 10.0;
+    if CHECK_COLS.contains(&c) {
+        return w.clamp(24.0, 1200.0);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (pos, &i) in app.shown.iter().enumerate() {
+        let text = if c == 5 {
+            fmt_amount(app.shown_amounts.get(pos).map(|a| a.0).unwrap_or(app.admin.transactions[i].amount))
+        } else {
+            app.cell(i, c)
+        };
+        if !text.is_empty() && seen.insert(text.clone()) {
+            w = w.max(measure(&text) + 8.0);
+        }
+    }
+    w.clamp(20.0, 1200.0).ceil()
 }
 
 fn set_order(app: &mut App, visible: Vec<usize>) {

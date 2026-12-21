@@ -501,11 +501,12 @@ impl Dialogs {
                     });
                     ui.horizontal(|ui| {
                         let k = self.accounts.sel;
-                        let used = app.admin.accounts.get(k).is_some_and(|a| app.admin.transactions.iter().any(|t| t.account == a.number));
-                        if ui.add_enabled(k < app.admin.accounts.len() && !used, egui::Button::new("Verwijderen")).on_hover_text("Alleen rekeningen zonder transacties").clicked() {
-                            app.admin.accounts.remove(k);
-                            app.changed();
-                            self.accounts.load(app, 0);
+                        if ui.button("Toevoegen...").on_hover_text("Een nieuwe rekening toevoegen").clicked() {
+                            app.ask_new_account();
+                        }
+                        if ui.add_enabled(k < app.admin.accounts.len(), egui::Button::new("Verwijderen...")).on_hover_text("Verwijdert de rekening en al haar transacties").clicked() {
+                            let num = app.admin.accounts[k].number.clone();
+                            app.ask_delete_account(&num);
                         }
                     });
                 });
@@ -1104,6 +1105,10 @@ const HELP: &[(&str, &str)] = &[
 ];
 
 impl AccountsDlg {
+    pub fn select(&mut self, app: &App, k: usize) {
+        self.load(app, k);
+    }
+
     fn load(&mut self, app: &App, k: usize) {
         self.sel = k;
         if let Some(a) = app.admin.accounts.get(k) {

@@ -153,6 +153,7 @@ pub enum ConfirmKind {
     DeleteTransactions(Vec<usize>),
     DeleteCategory(usize),
     DeleteFilter(usize),
+    DeleteAccount(String),
 }
 
 pub struct Confirm {
@@ -166,6 +167,7 @@ pub enum NameAction {
     RenameCategory(usize),
     SaveFilter,
     RenameFilter(usize),
+    NewAccount,
     Find,
 }
 
@@ -1082,6 +1084,39 @@ impl App {
         self.status = format!("'{}' is niet gevonden", self.find_text);
     }
 
+    pub fn ask_new_account(&mut self) {
+        self.name_prompt = Some(NamePrompt { title: "Nieuwe rekening".into(), label: "Rekeningnummer:".into(), text: String::new(), action: NameAction::NewAccount });
+    }
+
+    /// Asks before deleting an account; its transactions go too, else the account would come back.
+    pub fn ask_delete_account(&mut self, num: &str) {
+        let n = self.admin.transactions.iter().filter(|t| t.account == num).count();
+        let shown = fmt_account(num, self.settings.account_format);
+        let text = if n == 0 {
+            format!("Wilt u rekening {shown} verwijderen?")
+        } else {
+            format!("Rekening {shown} heeft {n} transacties. Deze worden ook verwijderd.\n\nWilt u de rekening en de transacties verwijderen?")
+        };
+        self.confirm = Some(Confirm { text, kind: ConfirmKind::DeleteAccount(num.to_string()) });
+    }
+
+    pub fn delete_account(&mut self, num: &str) {
+        let list: Vec<usize> = (0..self.admin.transactions.len()).filter(|&i| self.admin.transactions[i].account == num).collect();
+        if !list.is_empty() {
+            self.delete_transactions(list);
+        }
+        self.admin.accounts.retain(|a| a.number != num);
+        if self.filter.account == AccFilter::One(num.to_string()) {
+            self.filter.account = AccFilter::None;
+        }
+        self.tree_accs.remove(num);
+        self.filter.tree_accounts.retain(|a| a != num);
+        let mut d = std::mem::take(&mut self.dlg);
+        d.accounts.select(self, 0);
+        self.dlg = d;
+        self.changed();
+    }
+
     pub fn delete_transactions(&mut self, mut list: Vec<usize>) {
         list.sort_unstable();
         list.dedup();
@@ -1426,6 +1461,14 @@ impl App {
                         r.context_menu(|ui| {
                             if ui.button("Eigenschappen...").clicked() {
                                 self.pending.push(Act::Accounts);
+                                ui.close();
+                            }
+                            if ui.button("Nieuwe rekening...").clicked() {
+                                self.ask_new_account();
+                                ui.close();
+                            }
+                            if ui.button("Verwijderen...").clicked() {
+                                self.ask_delete_account(&num);
                                 ui.close();
                             }
                         });
@@ -1870,6 +1913,7 @@ impl App {
                             self.changed();
                         }
                     }
+                    ConfirmKind::DeleteAccount(num) if a == 1 => self.delete_account(&num),
                     ConfirmKind::DeleteFilter(k) if a == 1 => {
                         if k < self.admin.filters.len() {
                             self.admin.filters.remove(k);
@@ -1974,6 +2018,22 @@ impl App {
                     self.admin.filters[k].name = text;
                     self.dirty = true;
                 }
+            }
+            NameAction::NewAccount => {
+                let num = normalize_account(&text);
+                if num.is_empty() {
+                    return;
+                }
+                if self.admin.accounts.iter().any(|a| a.number == num) {
+                    self.info("Nieuwe rekening", format!("Rekening {} bestaat al.", fmt_account(&num, self.settings.account_format)));
+                    return;
+                }
+                self.admin.account_mut(&num);
+                self.changed();
+                let k = self.admin.accounts.iter().position(|a| a.number == num).unwrap_or(0);
+                let mut d = std::mem::take(&mut self.dlg);
+                d.accounts.select(self, k);
+                self.dlg = d;
             }
             NameAction::Find => {
                 self.find_text = text;
