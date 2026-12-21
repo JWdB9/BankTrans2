@@ -119,7 +119,7 @@ impl Default for Settings {
 /// The portable data folder: a folder named "data" next to the program or in one of its parent
 /// folders (so a build in app\build\release finds the project's own data folder), holding
 /// settings.json, Profiles, Backup and the administrations. Only used when it already holds
-/// settings.json or a Profiles folder; otherwise the program uses Documents and AppData.
+/// settings.json or a Profiles folder; otherwise settings.json goes next to the program and the rest in Documents.
 pub fn portable_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()
@@ -128,15 +128,40 @@ pub fn portable_dir() -> Option<PathBuf> {
         .find(|d| d.join("settings.json").is_file() || d.join("Profiles").is_dir())
 }
 
+/// settings.json in AppData, where it went before; also the fallback when the program folder is read-only.
+fn appdata_path() -> PathBuf {
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("BankTrans2").join("settings.json")
+}
+
+/// The folder of BankTrans2.exe, if the program may write there (not so under Program Files).
+fn program_dir() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if dir.join("settings.json").is_file() {
+        return Some(dir);
+    }
+    let probe = dir.join(".banktrans2-write-test");
+    std::fs::write(&probe, b"").ok()?;
+    let _ = std::fs::remove_file(&probe);
+    Some(dir)
+}
+
+/// settings.json: in the portable data folder if there is one, else next to the program,
+/// else (program folder read-only) in AppData.
 pub fn path() -> PathBuf {
     if let Some(d) = portable_dir() {
         return d.join("settings.json");
     }
-    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("BankTrans2").join("settings.json")
+    program_dir().map(|d| d.join("settings.json")).unwrap_or_else(appdata_path)
 }
 
+/// Reads settings.json; the first time, settings saved in AppData by an older version are taken over.
 pub fn load() -> Settings {
-    std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    let read = |p: PathBuf| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok());
+    let p = path();
+    if p.is_file() {
+        return read(p).unwrap_or_default();
+    }
+    read(appdata_path()).unwrap_or_default()
 }
 
 pub fn save(s: &Settings) {

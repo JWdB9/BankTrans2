@@ -406,8 +406,8 @@ mod tests {
         let ing = ps.iter().find(|p| p.name == "ING" && p.version == "2010-01").unwrap();
         let start = fits(ing, &rows).unwrap();
         let r = parse(ing, &rows, start, None);
-        assert_eq!(r.transactions.len(), 7);
+        assert_eq!(r.transactions.len(), 541);
         let sum: f64 = r.transactions.iter().map(|t| t.amount).sum();
-        assert!((sum - 1135.28).abs() < 0.001);
+        assert!((sum - 4626.31).abs() < 0.001);
     }
 }

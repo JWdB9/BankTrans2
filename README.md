@@ -4,7 +4,7 @@ Read bank statements, categorise them, filter them and make reports. BankTrans2 
 
 **Download:** the latest ZIP is under [Releases](https://github.com/JWdB9/BankTrans2/releases/latest). Unzip it and run `BankTrans2.exe`. No installation needed.
 
-![BankTrans2 with made-up demo data](docs/screenshot.png)
+![BankTrans2 with two years of made-up demo data](docs/screenshot.png)
 
 ## What it does
 - Imports bank export files (CSV, TXT and XLSX) with import formats ("profiles") for many Dutch and Belgian banks.
@@ -13,7 +13,7 @@ Read bank statements, categorise them, filter them and make reports. BankTrans2 
 - Saved filters, reports with CSV export, budget, graphs, and a print preview of totals per period (PDF).
 
 ## Where your data goes
-Everything stays on your PC. By default the program uses `Documents\BankTrans2` (administrations, Profiles, Backup) and `%APPDATA%\BankTrans2\settings.json`. For a portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
+Everything stays on your PC. `settings.json` is kept next to `BankTrans2.exe`. If the program folder is read-only (for example under Program Files), it goes to `%APPDATA%\BankTrans2` instead. Administrations, Profiles and Backup go to `Documents\BankTrans2`. For a fully portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
 
 ## Import profiles
 Import formats are plain XML files in the **Profiles** folder. Add or share a profile by dropping its XML file in that folder, and edit them in Bewerken → Importformaten. The formats that come with the program follow the banks' published export layouts; check a profile against a real file from your bank.
@@ -22,7 +22,7 @@ Import formats are plain XML files in the **Profiles** folder. Add or share a pr
 
     cargo build --release
 
-The program is `build/release/BankTrans2.exe`. `BankTrans2 file.bt2` (or `-a file`) opens a file.
+The program is `build/release/BankTrans2.exe`. The demo data in `assets/demo.csv` is made by `tools/make_demo.py`. `BankTrans2 file.bt2` (or `-a file`) opens a file.
 
 ## License
 

@@ -362,12 +362,21 @@ impl App {
             }
         }
         admin.ensure_accounts();
-        if admin.cat_index("Brandstof").is_none() {
-            let _ = admin.add_category(None, "Brandstof");
-        }
+        // sort the demo transactions into categories by a word in the description
+        let rules: [(&str, &str); 26] = [
+            ("VAKANTIEGELD", "Vakantiegeld"), ("WERKGEVER", "Salaris"), ("WOONSTICHTING", "Huur of hypotheek"),
+            ("ENERGIEBEDRIJF", "Energie"), ("ZORGVERZEKERAAR", "Zorgverzekering"), ("INTERNETPROVIDER", "Internet en tv"),
+            ("MOBIEL", "Mobiel"), ("STREAMINGDIENST", "Streaming"), ("BANKKOSTEN", "Bankkosten"), ("SPAARREKENING", "Sparen"),
+            ("SUPERMARKT", "Supermarkt"), ("VERSMARKT", "Supermarkt"), ("BAKKERIJ", "Supermarkt"), ("TANKSTATION", "Brandstof"),
+            ("DROGIST", "Drogist"), ("GELDAUTOMAAT", "Contant geld"), ("KAPPER", "Kapper"), ("RESTAURANT", "Uit eten"),
+            ("GEMEENTE", "Gemeentelijke belastingen"), ("WATERSCHAP", "Waterschap"), ("BELASTINGDIENST", "Teruggave belasting"),
+            ("AUTOGARAGE", "Onderhoud auto"), ("VAKANTIEPARK", "Vakantie"), ("VLIEGTICKETS", "Vakantie"), ("HOTEL", "Vakantie"),
+            ("SPEELGOEDWINKEL", "Cadeaus"),
+        ];
         for t in &mut admin.transactions {
-            if t.description.to_uppercase().contains("TANKSTATION") {
-                t.set_category("Brandstof");
+            let d = t.description.to_uppercase();
+            if let Some((_, cat)) = rules.iter().find(|(word, _)| d.contains(word)) {
+                t.set_category(cat);
             }
         }
         self.admin = admin;
@@ -2031,6 +2040,8 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 ui.label(&self.status);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).weak());
+                    ui.separator();
                     ui.label(format!("{} transacties", self.admin.transactions.len()));
                 });
             });
