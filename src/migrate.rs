@@ -352,6 +352,10 @@ pub struct MigrateDlg {
 }
 
 impl MigrateDlg {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
     pub fn open(&mut self, first_run: bool) {
         self.homes = find_previous().into_iter().map(|h| {
             let c = h.counts();

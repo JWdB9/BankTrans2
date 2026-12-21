@@ -113,6 +113,7 @@ pub struct Dialogs {
     pub autocat: AutocatDlg,
     pub learn: crate::learn::LearnDlg,
     pub migrate: crate::migrate::MigrateDlg,
+    pub shortcut: crate::shortcut::ShortcutDlg,
     pub report: ReportDlg,
     pub budget: BudgetDlg,
     pub split: crate::split_dlg::SplitDlg,
@@ -248,6 +249,7 @@ impl Dialogs {
             Act::Autocat => self.autocat.open(app),
             Act::LearnHistory => self.learn.learn_history(app),
             Act::Migrate => self.migrate.open(false),
+            Act::DesktopShortcut => crate::shortcut::on_desktop(app),
             Act::Report(k) => self.report.open(k),
             Act::Budget => self.budget.open(app),
             Act::Help => self.help = true,
@@ -270,6 +272,9 @@ impl Dialogs {
         self.autocat.show(app, ctx);
         self.learn.show(app, ctx);
         self.migrate.show(app, ctx);
+        if !self.migrate.is_open() {
+            self.shortcut.show(app, ctx);
+        }
         self.report.show(app, ctx);
         self.budget.show(app, ctx);
         self.help_window(ctx);

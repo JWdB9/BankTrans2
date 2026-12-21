@@ -15,6 +15,7 @@ mod io_report;
 mod print;
 mod migrate;
 mod company;
+mod shortcut;
 mod split_dlg;
 mod tx_report;
 mod year_end;

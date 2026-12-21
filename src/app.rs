@@ -126,6 +126,8 @@ pub enum Act {
     TitleCase,
     CheckAttachments,
     Transfer,
+    /// a shortcut to the program on the desktop
+    DesktopShortcut,
     AddAttachment,
     OpenAttachment,
     Help,
@@ -467,6 +469,7 @@ impl App {
             for w in &start.windows {
                 match w.to_lowercase().as_str() {
                     "bedrijf" => app.dlg.company.demo(),
+                    "snelkoppeling" => app.dlg.shortcut.open = true,
                     "afsluiten" => app.pending.push(Act::Exit),
                     "opgeslagen" => app.save_note = Some(SaveNote::Done { path: PathBuf::from("Administraties").join("Voorbeeld.bt2"), since: std::time::Instant::now() }),
                     "uitschieters" => {
@@ -516,6 +519,8 @@ impl App {
         if first_run {
             // offer to take everything over from a previous copy (only shown when one is found)
             app.dlg.migrate.open(true);
+            // and then a shortcut on the desktop
+            app.dlg.shortcut.open = cfg!(windows);
         }
         if !app.shot_mode {
             crate::migrate::register();
@@ -1412,6 +1417,12 @@ impl App {
                 }
             });
             ui.menu_button("Extra", |ui| {
+                if cfg!(windows) {
+                    if ui.button("Snelkoppeling op bureaublad").on_hover_text("Een snelkoppeling naar deze versie van BankTrans2 maken of bijwerken").clicked() {
+                        act = Some(Act::DesktopShortcut);
+                    }
+                    ui.separator();
+                }
                 if ui.button("Controleer overboekingen").clicked() {
                     act = Some(Act::CheckTransfers);
                 }
