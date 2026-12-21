@@ -42,7 +42,8 @@ impl AutocatDlg {
                 ui.weak("Een transactie die bij precies één categorie past, krijgt die categorie. Handmatig toegekende categorieën blijven staan.");
             });
             ui.separator();
-            ui.horizontal_top(|ui| {
+            let mut line = None;
+            let row = ui.horizontal_top(|ui| {
                 // category list
                 ui.vertical(|ui| {
                     ui.set_width(240.0);
@@ -59,7 +60,7 @@ impl AutocatDlg {
                         }
                     });
                 });
-                ui.separator();
+                line = Some(crate::dialogs::column_gap(ui));
                 ui.vertical(|ui| {
                     let Some(c) = self.sel.filter(|&c| c < app.admin.categories.len()) else {
                         ui.weak("Kies een categorie.");
@@ -155,6 +156,7 @@ impl AutocatDlg {
                     }
                 });
             });
+            crate::dialogs::column_line(ui, line, row.response.rect);
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("Analyse").on_hover_text("Laat zien wat automatisch categoriseren zou doen, zonder iets te wijzigen").clicked() {

@@ -35,6 +35,9 @@ pub struct Start {
     pub show_period: bool,
     /// `--settings` opens Instellingen at the start.
     pub show_settings: bool,
+    /// `--window name` opens a Bewerken window at the start (categoriseren, rekeningen, transactietypes,
+    /// leren), mainly for screenshots with `--screenshot`.
+    pub windows: Vec<String>,
 }
 
 fn main() -> eframe::Result {
@@ -48,6 +51,7 @@ fn main() -> eframe::Result {
             Some("--import-formats") => start.show_profiles = true,
             Some("--period-report") => start.show_period = true,
             Some("--settings") => start.show_settings = true,
+            Some("--window") => start.windows.extend(args.next().and_then(|s| s.into_string().ok())),
             Some("--write-examples") => {
                 let dir = args.next().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
                 std::process::exit(match write_examples(&dir) {
@@ -62,7 +66,7 @@ fn main() -> eframe::Result {
         }
     }
     let shot = start.screenshot.is_some();
-    let mut vp = egui::ViewportBuilder::default().with_title("BankTrans2").with_inner_size([1240.0, 680.0]).with_min_inner_size([800.0, 500.0]);
+    let mut vp = egui::ViewportBuilder::default().with_title("BankTrans2").with_icon(window_icon()).with_inner_size([1240.0, 680.0]).with_min_inner_size([800.0, 500.0]);
     if shot {
         vp = vp.with_active(false);
         #[cfg(target_os = "windows")]
@@ -80,6 +84,17 @@ fn main() -> eframe::Result {
         }));
     }
     eframe::run_native("BankTrans2", options, Box::new(move |cc| Ok(Box::new(app::App::new(&cc.egui_ctx, start)))))
+}
+
+/// The window and taskbar icon: "BT2" in red (assets/icon.png; the same picture is the exe's icon via build.rs).
+fn window_icon() -> egui::IconData {
+    match image::load_from_memory(include_bytes!("../assets/icon.png")) {
+        Ok(i) => {
+            let i = i.to_rgba8();
+            egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() }
+        }
+        Err(_) => egui::IconData::default(),
+    }
 }
 
 /// `--write-examples dir`: writes the example administration Administraties/Voorbeeld.bt2 and an example backup

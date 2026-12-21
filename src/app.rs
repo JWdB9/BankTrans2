@@ -360,6 +360,15 @@ impl App {
         if start.show_settings {
             app.pending.push(Act::Settings);
         }
+        for w in &start.windows {
+            match w.to_lowercase().as_str() {
+                "categoriseren" => app.pending.push(Act::Autocat),
+                "rekeningen" => app.pending.push(Act::Accounts),
+                "transactietypes" => app.pending.push(Act::Types),
+                "leren" => app.pending.push(Act::LearnHistory),
+                _ => {}
+            }
+        }
         if !app.shot_mode {
             let _ = std::fs::create_dir_all(app.admin_dir());
         }

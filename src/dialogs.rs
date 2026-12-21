@@ -180,6 +180,22 @@ pub fn attachment_path(admin: &Admin, a: &str) -> PathBuf {
     }
 }
 
+/// Space for a vertical line between two columns in a `horizontal_top` row. Returns where the line goes;
+/// draw it with `column_line` once the row is done. (`ui.separator()` there takes all the height it can
+/// get, which makes a resizable window grow to the bottom of the screen.)
+pub fn column_gap(ui: &mut Ui) -> f32 {
+    let x = ui.cursor().left() + 6.0;
+    ui.add_space(12.0);
+    x
+}
+
+/// Draws the line between columns, as high as the row.
+pub fn column_line(ui: &Ui, x: Option<f32>, row: egui::Rect) {
+    if let Some(x) = x {
+        ui.painter().vline(x, row.y_range(), ui.visuals().widgets.noninteractive.bg_stroke);
+    }
+}
+
 fn window(title: &str) -> egui::Window<'static> {
     egui::Window::new(title.to_string()).collapsible(false).resizable(true)
 }
@@ -464,7 +480,8 @@ impl Dialogs {
         let mut open = true;
         let af = app.settings.account_format;
         window("Rekeningen").open(&mut open).default_size([760.0, 440.0]).show(ctx, |ui| {
-            ui.horizontal_top(|ui| {
+            let mut line = None;
+            let row = ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(250.0);
                     egui::ScrollArea::vertical().id_salt("acc_list").max_height(380.0).show(ui, |ui| {
@@ -489,7 +506,7 @@ impl Dialogs {
                         }
                     });
                 });
-                ui.separator();
+                line = Some(column_gap(ui));
                 let k = self.accounts.sel;
                 if k >= app.admin.accounts.len() {
                     ui.weak("Er zijn nog geen rekeningen. Rekeningen ontstaan bij het importeren.");
@@ -607,6 +624,7 @@ impl Dialogs {
                     ui.label(format!("Saldo na de laatste transactie: {}", fmt_amount(app.admin.account_balance(&app.admin.accounts[self.accounts.sel.min(app.admin.accounts.len() - 1)].number, None, false))));
                 });
             });
+            column_line(ui, line, row.response.rect);
         });
         self.accounts.open = open;
     }
@@ -620,7 +638,8 @@ impl Dialogs {
         let mut open = true;
         window("Transactietypes").open(&mut open).default_size([560.0, 400.0]).show(ctx, |ui| {
             ui.weak("Een transactietype hoort bij een of meer banktypes of bankcodes (gescheiden door ';'). Het eerste type dat past wordt gebruikt.");
-            ui.horizontal_top(|ui| {
+            let mut line = None;
+            let row = ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(220.0);
                     egui::ScrollArea::vertical().id_salt("types_list").max_height(300.0).show(ui, |ui| {
@@ -659,7 +678,7 @@ impl Dialogs {
                         }
                     });
                 });
-                ui.separator();
+                line = Some(column_gap(ui));
                 let k = self.types.sel;
                 if k < app.admin.types.len() {
                     ui.vertical(|ui| {
@@ -677,6 +696,7 @@ impl Dialogs {
                     });
                 }
             });
+            column_line(ui, line, row.response.rect);
             ui.separator();
             ui.collapsing("Banktypes die nog geen type hebben", |ui| {
                 let mut seen: Vec<String> = Vec::new();
