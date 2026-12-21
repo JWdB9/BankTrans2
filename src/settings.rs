@@ -197,6 +197,15 @@ pub fn default_admin_dir() -> PathBuf {
     program_dir().unwrap_or_else(documents_dir).join("Administraties")
 }
 
+/// The Bijlagen (attachments) folder when none is set: like the Backup folder, next to the program
+/// or (program folder read-only) in Documents\BankTrans2.
+pub fn default_attachment_dir() -> PathBuf {
+    if let Some(d) = portable_dir() {
+        return d.join("Bijlagen");
+    }
+    program_dir().unwrap_or_else(documents_dir).join("Bijlagen")
+}
+
 pub fn default_data_dir() -> PathBuf {
     if let Some(d) = portable_dir() {
         return d;

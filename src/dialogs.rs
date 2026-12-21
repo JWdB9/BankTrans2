@@ -129,9 +129,32 @@ fn text_field(t: &mut Transaction, k: usize) -> &mut String {
     }
 }
 
+/// A folder setting: a text field (empty = the default folder, shown greyed), a "..." button to
+/// choose a folder, and an "x" button to go back to the default.
+fn folder_row(ui: &mut Ui, label: &str, value: &mut String, default: &std::path::Path) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        let hint = default.to_string_lossy().to_string();
+        ui.add(egui::TextEdit::singleline(value).hint_text(hint).desired_width(300.0));
+        if ui.button("...").on_hover_text("Map kiezen").clicked() {
+            let start = if value.is_empty() { default.to_path_buf() } else { PathBuf::from(value.as_str()) };
+            let mut dlg = rfd::FileDialog::new();
+            if start.is_dir() {
+                dlg = dlg.set_directory(&start);
+            }
+            if let Some(p) = dlg.pick_folder() {
+                *value = p.to_string_lossy().to_string();
+            }
+        }
+        if !value.is_empty() && ui.button("x").on_hover_text("Standaardmap gebruiken").clicked() {
+            value.clear();
+        }
+    });
+}
+
 pub fn attachment_dir(admin: &Admin) -> PathBuf {
     if admin.attachment_dir.is_empty() {
-        settings::default_data_dir().join("Bijlagen")
+        settings::default_attachment_dir()
     } else {
         PathBuf::from(&admin.attachment_dir)
     }
@@ -705,6 +728,11 @@ impl Dialogs {
     fn settings_window(&mut self, app: &mut App, ctx: &Context) {
         let Some(d) = &mut self.settings else { return };
         let mut result: Option<bool> = None;
+        // the folders used when a field is left empty, shown greyed in the field
+        let def_admin = settings::default_admin_dir();
+        let def_backup = settings::default_backup_dir();
+        let def_attach = settings::default_attachment_dir();
+        let def_import = app.data_dir();
         window("Instellingen").default_size([620.0, 460.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (k, name) in ["Algemeen", "Transacties", "Import", "Weergave", "Kleuren"].iter().enumerate() {
@@ -716,23 +744,9 @@ impl Dialogs {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| match d.tab {
                 0 => {
                     ui.checkbox(&mut s.auto_open, "Bij het starten de laatste administratie openen");
-                    ui.horizontal(|ui| {
-                        ui.label("Map voor administraties:");
-                        ui.text_edit_singleline(&mut s.data_dir);
-                        if ui.button("...").clicked() {
-                            if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                                s.data_dir = p.to_string_lossy().to_string();
-                            }
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Map voor backups:");
-                        ui.text_edit_singleline(&mut d.backup_dir);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Map voor bijlagen:");
-                        ui.text_edit_singleline(&mut d.attachment_dir);
-                    });
+                    folder_row(ui, "Map voor administraties:", &mut s.data_dir, &def_admin);
+                    folder_row(ui, "Map voor backups:", &mut d.backup_dir, &def_backup);
+                    folder_row(ui, "Map voor bijlagen:", &mut d.attachment_dir, &def_attach);
                     ui.horizontal(|ui| {
                         ui.label("Bij een bijlage het bestand:");
                         egui::ComboBox::from_id_salt("att_act").selected_text(["alleen koppelen", "kopiëren naar de bijlagenmap", "verplaatsen naar de bijlagenmap"][s.attachment_action.min(2) as usize]).show_ui(ui, |ui| {
@@ -792,10 +806,7 @@ impl Dialogs {
                     ui.checkbox(&mut s.filter_last_import, "Na importeren alleen de laatste import tonen");
                     ui.checkbox(&mut s.case_convert_import, "Omschrijving en naam omzetten naar beginhoofdletters");
                     ui.checkbox(&mut d.join, "Opmerkingen achter de omschrijving zetten");
-                    ui.horizontal(|ui| {
-                        ui.label("Map voor bankbestanden:");
-                        ui.text_edit_singleline(&mut d.import_dir);
-                    });
+                    folder_row(ui, "Map voor bankbestanden:", &mut d.import_dir, &def_import);
                 }
                 3 => {
                     ui.checkbox(&mut s.dark_mode, "Donkere modus");

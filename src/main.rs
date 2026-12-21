@@ -32,6 +32,8 @@ pub struct Start {
     pub show_profiles: bool,
     /// `--period-report` opens the print preview of Totalen per periode at the start.
     pub show_period: bool,
+    /// `--settings` opens Instellingen at the start.
+    pub show_settings: bool,
 }
 
 fn main() -> eframe::Result {
@@ -44,6 +46,7 @@ fn main() -> eframe::Result {
             Some("--dark") => start.dark = true,
             Some("--import-formats") => start.show_profiles = true,
             Some("--period-report") => start.show_period = true,
+            Some("--settings") => start.show_settings = true,
             Some("--write-examples") => {
                 let dir = args.next().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
                 std::process::exit(match write_examples(&dir) {

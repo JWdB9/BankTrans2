@@ -334,6 +334,9 @@ impl App {
         if start.show_period {
             app.pending.push(Act::Report(11));
         }
+        if start.show_settings {
+            app.pending.push(Act::Settings);
+        }
         if !app.shot_mode {
             let _ = std::fs::create_dir_all(app.admin_dir());
         }
@@ -727,11 +730,7 @@ impl App {
 
     pub fn backup_dir(&self) -> PathBuf {
         if self.admin.backup_dir.is_empty() {
-            if self.settings.data_dir.is_empty() {
-                settings::default_backup_dir()
-            } else {
-                self.data_dir().join("Backup")
-            }
+            settings::default_backup_dir()
         } else {
             PathBuf::from(&self.admin.backup_dir)
         }
