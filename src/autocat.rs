@@ -167,6 +167,9 @@ impl AutocatDlg {
                     }
                     self.analysis = Some(groups);
                 }
+                if ui.button("Leer van eerdere keuzes").on_hover_text("Stelt criteria voor op basis van tegenrekeningen en namen die met de hand steeds dezelfde categorie kregen").clicked() {
+                    app.pending.push(Act::LearnHistory);
+                }
                 if ui.button("Alle transacties categoriseren").clicked() {
                     app.pending.push(Act::CatAll);
                     self.analysis = None;

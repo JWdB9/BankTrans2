@@ -109,6 +109,7 @@ pub struct Dialogs {
     pub columns: Option<ColumnTool>,
     pub transfer: Option<TransferDlg>,
     pub autocat: AutocatDlg,
+    pub learn: crate::learn::LearnDlg,
     pub report: ReportDlg,
     pub budget: BudgetDlg,
     pub help: bool,
@@ -150,6 +151,15 @@ fn folder_row(ui: &mut Ui, label: &str, value: &mut String, default: &std::path:
             value.clear();
         }
     });
+}
+
+/// Where the import dialog opens: the folder set under Instellingen, else the Import folder.
+pub fn import_dir(admin: &Admin) -> PathBuf {
+    if admin.import_dir.is_empty() {
+        settings::default_import_dir()
+    } else {
+        PathBuf::from(&admin.import_dir)
+    }
 }
 
 pub fn attachment_dir(admin: &Admin) -> PathBuf {
@@ -214,6 +224,7 @@ impl Dialogs {
             Act::CheckAttachments => check_attachments(app),
             Act::AddAttachment => add_attachment(app),
             Act::Autocat => self.autocat.open(app),
+            Act::LearnHistory => self.learn.learn_history(app),
             Act::Report(k) => self.report.open(k),
             Act::Budget => self.budget.open(app),
             Act::Help => self.help = true,
@@ -232,6 +243,7 @@ impl Dialogs {
         self.columns_window(app, ctx);
         self.transfer_window(app, ctx);
         self.autocat.show(app, ctx);
+        self.learn.show(app, ctx);
         self.report.show(app, ctx);
         self.budget.show(app, ctx);
         self.help_window(ctx);
@@ -240,7 +252,8 @@ impl Dialogs {
     // ============================================================ import
 
     fn start_import(&mut self, app: &mut App) {
-        let dir = if app.admin.import_dir.is_empty() { app.data_dir() } else { PathBuf::from(&app.admin.import_dir) };
+        let dir = import_dir(&app.admin);
+        let _ = std::fs::create_dir_all(&dir);
         let Some(files) = rfd::FileDialog::new()
             .add_filter("Bankbestanden", &["csv", "txt", "tab", "xlsx", "xls"])
             .add_filter("Alle bestanden", &["*"])
@@ -254,10 +267,8 @@ impl Dialogs {
 
     pub fn import_files(&mut self, app: &mut App, files: Vec<PathBuf>) {
         let mut job = ImportJob::default();
+        // the import folder is a fixed setting (Instellingen), not the folder of the last import
         for f in files {
-            if let Some(d) = f.parent() {
-                app.admin.import_dir = d.to_string_lossy().to_string();
-            }
             match import::detect(&f, &app.profiles) {
                 Some((profile, rows, start)) => job.queue.push(QueueItem { path: f, profile, rows, start }),
                 None => job.failed.push(format!(
@@ -732,7 +743,7 @@ impl Dialogs {
         let def_admin = settings::default_admin_dir();
         let def_backup = settings::default_backup_dir();
         let def_attach = settings::default_attachment_dir();
-        let def_import = app.data_dir();
+        let def_import = settings::default_import_dir();
         window("Instellingen").default_size([620.0, 460.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (k, name) in ["Algemeen", "Transacties", "Import", "Weergave", "Kleuren"].iter().enumerate() {
@@ -802,6 +813,7 @@ impl Dialogs {
                             });
                     });
                     ui.checkbox(&mut s.auto_cat_import, "Na importeren automatisch categoriseren");
+                ui.checkbox(&mut s.learn_offer, "Na handmatig categoriseren een criterium voorstellen");
                     ui.checkbox(&mut s.transfer_auto, "Na importeren overboekingen zoeken");
                     ui.checkbox(&mut s.filter_last_import, "Na importeren alleen de laatste import tonen");
                     ui.checkbox(&mut s.case_convert_import, "Omschrijving en naam omzetten naar beginhoofdletters");

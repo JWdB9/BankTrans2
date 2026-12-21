@@ -290,8 +290,10 @@ pub fn save_edit(app: &mut App) -> Result<(), String> {
     t.splits.retain(|s| !(s.category.is_empty() && s.remarks.is_empty() && (s.extra || s.amount == 0.0)));
     let before = e.index.map(|i| app.admin.transactions[i].splits.clone());
     t.normalize_splits();
+    let mut learn_cat: Option<String> = None;
     if before.as_ref() != Some(&t.splits) && !t.splits.is_empty() {
         t.manual = true;
+        learn_cat = t.single_category().map(|c| c.to_string());
     }
     if t.splits.is_empty() {
         t.manual = false;
@@ -317,5 +319,10 @@ pub fn save_edit(app: &mut App) -> Result<(), String> {
     app.changed();
     app.refresh();
     app.select_only(idx);
+    if let Some(cat) = learn_cat {
+        let mut d = std::mem::take(&mut app.dlg);
+        d.learn.offer(app, &[idx], &cat);
+        app.dlg = d;
+    }
     Ok(())
 }

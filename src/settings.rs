@@ -38,6 +38,8 @@ pub struct Settings {
     pub auto_cat_import: bool,
     pub cat_allow_parents: bool,
     pub autocat_advanced: bool,
+    /// after a category is given by hand, offer to add a criterion for it
+    pub learn_offer: bool,
     pub expand_category: bool,
     pub expand_account: bool,
     pub expand_filter: bool,
@@ -92,6 +94,7 @@ impl Default for Settings {
             auto_cat_import: true,
             cat_allow_parents: true,
             autocat_advanced: false,
+            learn_offer: true,
             expand_category: false,
             expand_account: false,
             expand_filter: false,
@@ -186,6 +189,15 @@ pub fn default_backup_dir() -> PathBuf {
         return d.join("Backup");
     }
     program_dir().unwrap_or_else(documents_dir).join("Backup")
+}
+
+/// The Import folder when none is set: the place to save bank files before importing them.
+/// In the portable data folder if there is one, else next to the program, else Documents\BankTrans2\Import.
+pub fn default_import_dir() -> PathBuf {
+    if let Some(d) = portable_dir() {
+        return d.join("Import");
+    }
+    program_dir().unwrap_or_else(documents_dir).join("Import")
 }
 
 /// The Administraties folder (.bt2 files): in the portable data folder if there is one, else next

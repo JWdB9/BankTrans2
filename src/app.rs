@@ -70,6 +70,23 @@ impl App {
     }
 }
 
+/// When a restored backup (or old BankTrans file) has no criteria at all, learn them from the
+/// categories that were given by hand. Returns the message for the user, or None when nothing was done.
+fn learn_if_empty(admin: &mut Admin) -> Option<String> {
+    if !crate::learn::has_no_criteria(admin) {
+        return None;
+    }
+    let n = crate::learn::auto_learn(admin);
+    if n == 0 {
+        return None;
+    }
+    Some(format!(
+        "Deze administratie had nog geen criteria voor automatisch categoriseren. Er zijn er {n} geleerd uit de categorieën die met de hand zijn toegekend \
+         (tegenrekeningen en namen die minstens 3 keer en bijna altijd dezelfde categorie kregen). \
+         Bekijk of wijzig ze via Bewerken, Categoriseren. Handmatig toegekende categorieën blijven staan."
+    ))
+}
+
 /// How many recently used administrations the Bestand menu shows.
 pub const RECENT_COUNT: usize = 2;
 
@@ -84,6 +101,7 @@ pub enum Act {
     Backup,
     ImportBackup,
     OpenBackupFolder,
+    OpenImportFolder,
     ToggleDark,
     Exit,
     Autocat,
@@ -91,6 +109,7 @@ pub enum Act {
     CatSelected,
     CatClearSelected,
     AssignCategory(String),
+    LearnHistory,
     Types,
     Accounts,
     Budget,
@@ -621,7 +640,8 @@ impl App {
     fn finish_open(&mut self, bytes: &[u8], path: &Path, is_bav: bool) {
         if is_bav {
             match crate::bav::load(bytes) {
-                Ok(l) => {
+                Ok(mut l) => {
+                    let learned = learn_if_empty(&mut l.admin);
                     let target = path.with_extension("bt2");
                     self.set_admin(l.admin, Some(target.clone()));
                     self.remember_recent(path);
@@ -631,6 +651,10 @@ impl App {
                         l.version,
                         target.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
                     );
+                    if let Some(t) = learned {
+                        text.push_str("\n\n");
+                        text.push_str(&t);
+                    }
                     if !l.warnings.is_empty() {
                         text.push_str("\n\nLet op:\n");
                         text.push_str(&l.warnings.join("\n"));
@@ -641,10 +665,16 @@ impl App {
             }
         } else {
             match serde_json::from_slice::<Admin>(bytes) {
-                Ok(a) => {
+                Ok(mut a) => {
+                    let is_backup = path.extension().map(|e| e.eq_ignore_ascii_case("bac")).unwrap_or(false);
+                    let learned = if is_backup { learn_if_empty(&mut a) } else { None };
                     self.set_admin(a, Some(path.to_path_buf()));
                     self.remember_recent(path);
                     self.status = "Gegevens zijn ingelezen".into();
+                    if let Some(t) = learned {
+                        self.dirty = true;
+                        self.info("Backup inlezen", t);
+                    }
                 }
                 Err(e) => self.info("Openen", format!("Het bestand kan niet gelezen worden: {e}")),
             }
@@ -825,6 +855,11 @@ impl App {
                 let _ = std::fs::create_dir_all(&dir);
                 open_with_system(&dir);
             }
+            Act::OpenImportFolder => {
+                let dir = crate::dialogs::import_dir(&self.admin);
+                let _ = std::fs::create_dir_all(&dir);
+                open_with_system(&dir);
+            }
             Act::ToggleDark => {
                 self.settings.dark_mode = !self.settings.dark_mode;
                 self.style_size = 0.0;
@@ -857,12 +892,16 @@ impl App {
                 self.changed();
             }
             Act::AssignCategory(name) => {
-                for i in self.selection_sorted() {
+                let rows = self.selection_sorted();
+                for &i in &rows {
                     let t = &mut self.admin.transactions[i];
                     t.set_category(&name);
                     t.manual = !name.is_empty();
                 }
                 self.changed();
+                let mut d = std::mem::take(&mut self.dlg);
+                d.learn.offer(self, &rows, &name);
+                self.dlg = d;
                 if let Some(c) = self.current {
                     if !self.edit.active {
                         let t = self.admin.transactions[c].clone();
@@ -1090,6 +1129,9 @@ impl App {
                 ui.separator();
                 if ui.add(egui::Button::new("Importeren").shortcut_text("Ctrl+I")).clicked() {
                     act = Some(Act::Import);
+                }
+                if ui.button("Importmap openen").on_hover_text("De map waarin u bankbestanden zet om te importeren").clicked() {
+                    act = Some(Act::OpenImportFolder);
                 }
                 ui.separator();
                 if ui.button("Backup administratie").clicked() {

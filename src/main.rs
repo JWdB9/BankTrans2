@@ -8,6 +8,7 @@ mod details;
 mod dialogs;
 mod graph;
 mod import;
+mod learn;
 mod matching;
 mod model;
 mod pdf;
