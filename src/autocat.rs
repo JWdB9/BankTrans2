@@ -26,7 +26,9 @@ pub struct AutocatDlg {
 impl AutocatDlg {
     pub fn open(&mut self, app: &mut App) {
         self.open = true;
-        self.sel = app.cat_selected.or(if app.admin.categories.is_empty() { None } else { Some(0) });
+        // the category selected in Elementenbeheer, else the first one (in tree order) that has criteria
+        let first_with = app.admin.tree_order().into_iter().map(|(c, _)| c).find(|&c| !app.admin.categories[c].criteria.is_empty());
+        self.sel = app.cat_selected.or(first_with).or(if app.admin.categories.is_empty() { None } else { Some(0) });
         self.analysis = None;
         self.note.clear();
     }
@@ -105,7 +107,9 @@ impl AutocatDlg {
                                         }
                                     });
                                 }
-                                changed |= ui.add(egui::TextEdit::singleline(&mut cr.term).desired_width(if adv { 180.0 } else { 360.0 })).changed();
+                                // wide enough for a full IBAN or a long text; the grid would otherwise shrink it
+                                let w = if adv { 240.0 } else { 360.0 };
+                                changed |= ui.add(egui::TextEdit::singleline(&mut cr.term).desired_width(w).min_size(egui::vec2(w, 0.0))).changed();
                                 if adv {
                                     changed |= ui.add(egui::DragValue::new(&mut cr.group).range(0..=99)).on_hover_text("Regels met hetzelfde groepsnummer (niet 0) worden eerst samen bekeken").changed();
                                 }
