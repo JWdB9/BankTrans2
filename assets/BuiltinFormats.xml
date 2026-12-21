@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- More import formats for banks' export files. Like BankFormats.xml, each is written to the
+     Profiles folder on first start. ING 2010 matches the layout of the demo file (demo.csv); the others
+     follow the banks' published export layouts and should be checked with a real file. -->
+<importformats>
+    <importformat>
+        <name>ING</name>
+        <version>2010-01</version>
+        <type>delimited</type>
+        <dateformat>yyyyMMdd</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <debitchar>Af</debitchar>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Naam / Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Code</name><mapping>Code</mapping></column>
+            <column><name>Af Bij</name><mapping>CreditDebit</mapping></column>
+            <column><name>Bedrag (EUR)</name><mapping>Amount</mapping></column>
+            <column><name>MutatieSoort</name><mapping>Type</mapping></column>
+            <column><name>Mededelingen</name><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>ING</name>
+        <version>2020-01</version>
+        <type>delimited</type>
+        <dateformat>yyyyMMdd</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <debitchar>Af</debitchar>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Naam / Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Code</name><mapping>Code</mapping></column>
+            <column><name>Af Bij</name><mapping>CreditDebit</mapping></column>
+            <column><name>Bedrag (EUR)</name><mapping>Amount</mapping></column>
+            <column><name>Mutatiesoort</name><mapping>Type</mapping></column>
+            <column><name>Mededelingen</name><mapping>Remarks</mapping></column>
+            <column><name>Saldo na mutatie</name></column>
+            <column><name>Tag</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>ABN AMRO</name>
+        <version>TXT</version>
+        <type>delimited</type>
+        <dateformat>yyyyMMdd</dateformat>
+        <delimiter>\t</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><mapping>Account</mapping></column>
+            <column><mapping>Currency</mapping></column>
+            <column><mapping>PostedDate</mapping></column>
+            <column></column>
+            <column></column>
+            <column><mapping>InterestDate</mapping></column>
+            <column><mapping>Amount</mapping></column>
+            <column><mapping>Description</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>BankTrans2 export</name>
+        <version>1</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Rentedatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Ten name van</name><mapping>RefAccountName</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Valuta</name><mapping>Currency</mapping></column>
+            <column><name>Type</name></column>
+            <column><name>Categorie</name><mapping>Category</mapping></column>
+            <column><name>Opmerkingen</name><mapping>Remarks</mapping></column>
+            <column><name>Boekingsdatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Banktype</name><mapping>Type</mapping></column>
+            <column><name>Bankcode</name><mapping>Code</mapping></column>
+        </columns>
+    </importformat>
+</importformats>

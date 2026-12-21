@@ -1,0 +1,29 @@
+# BankTrans2
+
+Read bank statements, categorise them, filter them and make reports. BankTrans2 is a standalone Windows program written in Rust (egui), rebuilt from scratch because the program BankTrans is no longer maintained. It is an independent project, not made by or connected to the makers of BankTrans.
+
+**Download:** the latest ZIP is under [Releases](https://github.com/JWdB9/BankTrans2/releases/latest). Unzip it and run `BankTrans2.exe`. No installation needed.
+
+![BankTrans2 with made-up demo data](docs/screenshot.png)
+
+## What it does
+- Imports bank export files (CSV, TXT and XLSX) with import formats ("profiles") for many Dutch and Belgian banks.
+- Opens old BankTrans `.bav` administrations (format 12) and saves them as `.bt2`. The old file stays unchanged.
+- Categorises automatically with criteria, with split and extra categories and transfers between your own accounts.
+- Saved filters, reports with CSV export, budget, graphs, and a print preview of totals per period (PDF).
+
+## Where your data goes
+Everything stays on your PC. By default the program uses `Documents\BankTrans2` (administrations, Profiles, Backup) and `%APPDATA%\BankTrans2\settings.json`. For a portable copy, put a folder named `data` next to the program with a `settings.json` or a `Profiles` folder in it; the program then keeps everything there.
+
+## Import profiles
+Import formats are plain XML files in the **Profiles** folder. Add or share a profile by dropping its XML file in that folder, and edit them in Bewerken → Importformaten. The formats that come with the program follow the banks' published export layouts; check a profile against a real file from your bank.
+
+## Build
+
+    cargo build --release
+
+The program is `build/release/BankTrans2.exe`. `BankTrans2 file.bt2` (or `-a file`) opens a file.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).

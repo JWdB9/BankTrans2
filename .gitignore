@@ -1,0 +1,8 @@
+/target
+/build
+/shots
+*.bav
+*.bac
+*.bt2
+/MECHANICS.md
+/mechanics.json

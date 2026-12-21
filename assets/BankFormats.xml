@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Import formats for banks' own export files: which column holds what.
+     Each format is written to the Profiles folder on first start, where it can be seen, changed and shared.
+     The column names are the headers the banks use in their exports; check a format against a real file. -->
+<importformats>
+    <importformat>
+        <name>Argenta BE</name>
+        <version>2018-01</version>
+        <type>XLSX</type>
+        <dateformat>dd-mm-yyyy</dateformat>
+        <columns>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Boekdatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Referentie</name><mapping>Remarks</mapping></column>
+            <column><name>Beschrijving</name><mapping>Description</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Munt</name><mapping>Currency</mapping></column>
+            <column><name>Verrichtingsdatum</name></column>
+            <column><name>Rekening tegenpartij</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam tegenpartij</name><mapping>RefAccountName</mapping></column>
+            <column><name>Mededeling</name><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Sabadell</name>
+        <version>2018-01</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <selectaccount>1</selectaccount>
+        <delimiter>|</delimiter>
+        <decimal>.</decimal>
+        <columns>
+            <column><mapping>PostedDate</mapping></column>
+            <column><mapping>Description</mapping></column>
+            <column><mapping>InterestDate</mapping></column>
+            <column><mapping>Amount</mapping></column>
+            <column></column>
+            <column><mapping>Remarks</mapping></column>
+            <column><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Rabobank</name>
+        <version>2018-02</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>IBAN/BBAN</name><mapping>Account</mapping></column>
+            <column><name>Munt</name><mapping>Currency</mapping></column>
+            <column><name>BIC</name></column>
+            <column><name>Volgnr</name></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Rentedatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Saldo na trn</name></column>
+            <column><name>Tegenrekening IBAN/BBAN</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam tegenpartij</name><mapping>RefAccountName</mapping></column>
+            <column><name>Naam uiteindelijke partij</name></column>
+            <column><name>Naam initiërende partij</name></column>
+            <column><name>BIC tegenpartij</name><mapping>RefAccountBIC</mapping></column>
+            <column><name>Code</name><mapping>Type</mapping></column>
+            <column><name>Batch ID</name></column>
+            <column><name>Transactiereferentie</name></column>
+            <column><name>Machtigingskenmerk</name></column>
+            <column><name>Incassant ID</name></column>
+            <column><name>Betalingskenmerk</name><mapping>Remarks</mapping><prefix>Betalingskenmerk: </prefix></column>
+            <column><name>Omschrijving-1</name><mapping>Description</mapping></column>
+            <column><name>Omschrijving-2</name><mapping>Remarks</mapping></column>
+            <column><name>Omschrijving-3</name><mapping>Remarks</mapping></column>
+            <column><name>Reden retour</name></column>
+            <column><name>Oorspr bedrag</name></column>
+            <column><name>Oorspr munt</name></column>
+            <column><name>Koers</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Knab</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <skiplines>1</skiplines>
+        <debitchar>D</debitchar>
+        <columns>
+            <column><name>Rekeningnummer</name><mapping>Account</mapping></column>
+            <column><name>Transactiedatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valutacode</name><mapping>Currency</mapping></column>
+            <column><name>CreditDebet</name><mapping>CreditDebit</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Tegenrekeningnummer</name><mapping>RefAccount</mapping></column>
+            <column><name>Tegenrekeninghouder</name><mapping>RefAccountName</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Betaalwijze</name><mapping>Type</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Type betaling</name><mapping>Code</mapping></column>
+            <column><name>Machtigingsnummer</name><mapping>Remarks</mapping></column>
+            <column><name>Incassant ID</name><mapping>Remarks</mapping></column>
+            <column><name>Adres</name><mapping>Remarks</mapping></column>
+            <column><name>Referentie</name><mapping>Remarks</mapping></column>
+            <column><name>Boekdatum</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Van Lanschot</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Rekeningnummer</name><mapping>Account</mapping></column>
+            <column><name>Transactiedatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Valuta</name><mapping>Currency</mapping></column>
+            <column><name>Naam</name><mapping>RefAccountName</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Type</name><mapping>Type</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Piraeus</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <selectaccount>1</selectaccount>
+        <delimiter>\t</delimiter>
+        <decimal>.</decimal>
+        <skiplines>5</skiplines>
+        <columns>
+            <column><name>Category</name><mapping>Remarks</mapping></column>
+            <column><name>Transaction Details</name><mapping>Type</mapping></column>
+            <column><name>Transaction Date</name><mapping>PostedDate</mapping></column>
+            <column><name>Transaction Comments / Reference Code</name><mapping>Description</mapping></column>
+            <column><name>Amount</name><mapping>Amount</mapping></column>
+            <column><name>Progressive Ledger Balance</name></column>
+            <column><name>Obligations / Bank fees</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Bunq</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <skiplines>0</skiplines>
+        <columns>
+            <column><name>Betaaldatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Rentedatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam</name><mapping>RefAccountName</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Bunq</name>
+        <version>2019-02</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <skiplines>0</skiplines>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Rentedatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam</name><mapping>RefAccountName</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Bunq</name>
+        <version>2022-03</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <debitchar>-</debitchar>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Rentedatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam</name><mapping>RefAccountName</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>KBC</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <skiplines>0</skiplines>
+        <columns>
+            <column><name>Rekeningnummer</name><mapping>Account</mapping></column>
+            <column><name>Rubrieknaam</name></column>
+            <column><name>Naam</name></column>
+            <column><name>Munt</name><mapping>Currency</mapping></column>
+            <column><name>Afschriftnummer</name></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Valuta</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Saldo</name></column>
+            <column><name>Credit</name></column>
+            <column><name>Debet</name></column>
+            <column><name>Rekening tegenpartij</name><mapping>RefAccount</mapping></column>
+            <column><name>BIC code tegenpartij</name><mapping>RefAccountBic</mapping></column>
+            <column><name>Naam tegenpartij</name><mapping>RefAccountName</mapping></column>
+            <column><name>Adres tegenpartij</name></column>
+            <column><name>gestructureerde mededeling</name><mapping>Remarks</mapping></column>
+            <column><name>vrije mededeling</name><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Binck</name>
+        <version>2019-01</version>
+        <type>XLSX</type>
+        <dateformat>mm/dd/yy</dateformat>
+        <skiplines>2</skiplines>
+        <columns>
+            <column><name>Nummer</name></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Soort</name><mapping>Type</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Mutatie</name><mapping>Amount</mapping></column>
+            <column><name>Nieuw saldo</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Argenta NL</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>.</decimal>
+        <debitchar>D</debitchar>
+        <selectaccount>1</selectaccount>
+        <columns>
+            <column><name>Boekdatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Debit/Credit</name><mapping>CreditDebit</mapping></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam tegenrekening</name><mapping>RefAccountName</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Rabobank Credit Card</name>
+        <version>2019-01</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>.</decimal>
+        <columns>
+            <column><name>Creditcard Nummer</name><mapping>Account</mapping></column>
+            <column><name>Munt</name><mapping>Currency</mapping></column>
+            <column><name>Productnaam</name></column>
+            <column><name>Creditcard Regel1</name><mapping>RefAccountName</mapping></column>
+            <column><name>Creditcard Regel2</name></column>
+            <column><name>Transactie Referentie</name><mapping>Remarks</mapping></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Tegenrekening IBAN/BBAN</name><mapping>RefAccount</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Oorspr bedrag</name></column>
+            <column><name>Oorspr munt</name></column>
+            <column><name>Koers</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>ING Spaarrekening</name>
+        <version>2020-01</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <debitchar>A</debitchar>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Rekening</name><mapping>Account</mapping></column>
+            <column><name>Rekening naam</name></column>
+            <column><name>Tegenrekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Af Bij</name><mapping>CreditDebit</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Valuta</name><mapping>Currency</mapping></column>
+            <column><name>Mutatiesoort</name><mapping>Type</mapping></column>
+            <column><name>Mededelingen</name><mapping>Remarks</mapping></column>
+            <column><name>Saldo na mutatie</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Rabobank Credit Card</name>
+        <version>2020-01</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Tegenrekening IBAN</name><mapping>RefAccount</mapping></column>
+            <column><name>Munt</name><mapping>Currency</mapping></column>
+            <column><name>Creditcard Nummer</name><mapping>Account</mapping></column>
+            <column><name>Productnaam</name></column>
+            <column><name>Creditcard Regel1</name><mapping>RefAccountName</mapping></column>
+            <column><name>Creditcard Regel2</name></column>
+            <column><name>Transactiereferentie</name><mapping>Remarks</mapping></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Oorspr bedrag</name></column>
+            <column><name>Oorspr munt</name></column>
+            <column><name>Koers</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Keytrade</name>
+        <version>2020-01</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Uittreksel</name></column>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valuta datum</name><mapping>InterestDate</mapping></column>
+            <column><name>Rekening</name><mapping>RefAccount</mapping></column>
+            <column><name>Beschrijving</name><mapping>Description</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Valuta</name><mapping>Currency</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Boursorama</name>
+        <version>2022-1</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>dateOp</name><mapping>PostedDate</mapping></column>
+            <column><name>dateVal</name><mapping>InterestDate</mapping></column>
+            <column><name>label</name><mapping>Description</mapping></column>
+            <column><name>category</name><mapping>Remarks</mapping></column>
+            <column><name>categoryParent</name><mapping>Type</mapping></column>
+            <column><name>supplierFound</name><mapping>RefAccountName</mapping></column>
+            <column><name>amount</name><mapping>Amount</mapping></column>
+            <column><name>accountNum</name><mapping>Account</mapping></column>
+            <column><name>accountLabel</name></column>
+            <column><name>accountBalance</name></column>
+            <column><name>comment</name><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>N26</name>
+        <version>2022-1</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>.</decimal>
+        <columns>
+            <column><name>Date</name><mapping>PostedDate</mapping></column>
+            <column><name>Payee</name><mapping>RefAccountName</mapping></column>
+            <column><name>Account number</name><mapping>RefAccount</mapping></column>
+            <column><name>Transaction type</name><mapping>Type</mapping></column>
+            <column><name>Payment reference</name><mapping>Description</mapping></column>
+            <column><name>Amount (EUR)</name><mapping>Amount</mapping></column>
+            <column><name>Amount (Foreign Currency)</name></column>
+            <column><name>Type Foreign Currency</name></column>
+            <column><name>Exchange Rate</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Triodos</name>
+        <version>2022-1</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <debitchar>D</debitchar>
+        <columns>
+            <column><mapping>PostedDate</mapping></column>
+            <column><mapping>Account</mapping></column>
+            <column><mapping>Amount</mapping></column>
+            <column><mapping>CreditDebit</mapping></column>
+            <column><mapping>RefAccountName</mapping></column>
+            <column><mapping>RefAccount</mapping></column>
+            <column><mapping>Type</mapping></column>
+            <column><mapping>Description</mapping></column>
+            <column></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>BNP Paribas</name>
+        <version>2022-01</version>
+        <type>delimited</type>
+        <dateformat>dd/MM/yyyy</dateformat>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Volgnummer</name></column>
+            <column><name>Uitvoeringsdatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Valuta rekening</name><mapping>Currency</mapping></column>
+            <column><name>Rekeningnummer</name><mapping>Account</mapping></column>
+            <column><name>Type verrichting</name><mapping>Type</mapping></column>
+            <column><name>Tegenpartij</name><mapping>RefAccount</mapping></column>
+            <column><name>Naam van de tegenpartij</name><mapping>RefAccountName</mapping></column>
+            <column><name>Mededeling</name><mapping>Remarks</mapping></column>
+            <column><name>Details</name><mapping>Description</mapping></column>
+            <column><name>Status</name><mapping>Remarks</mapping></column>
+            <column><name>Reden van weigering</name><mapping>Remarks</mapping></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Revolut</name>
+        <version>2022-1</version>
+        <type>delimited</type>
+        <dateformat>yyyy-MM-dd</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>.</decimal>
+        <columns>
+            <column><name>Type</name><mapping>Type</mapping></column>
+            <column><name>Product</name></column>
+            <column><name>Started Date</name><mapping>PostedDate</mapping></column>
+            <column><name>Completed Date</name></column>
+            <column><name>Description</name><mapping>Description</mapping></column>
+            <column><name>Amount</name><mapping>Amount</mapping></column>
+            <column><name>Fee</name></column>
+            <column><name>Currency</name><mapping>Currency</mapping></column>
+            <column><name>State</name></column>
+            <column><name>Balance</name></column>
+        </columns>
+    </importformat>
+    <importformat>
+        <name>Amex</name>
+        <version>2022-1</version>
+        <type>delimited</type>
+        <dateformat>MM/dd/yyyy</dateformat>
+        <delimiter>,</delimiter>
+        <decimal>,</decimal>
+        <columns>
+            <column><name>Datum</name><mapping>PostedDate</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Kaartlid</name><mapping>Remarks</mapping></column>
+            <column><name>Rekening #</name><mapping>Account</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+        </columns>
+    </importformat>
+</importformats>

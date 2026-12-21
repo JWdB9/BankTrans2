@@ -1,0 +1,8 @@
+Pinbetaling;Betaalautomaat;BA
+Geldopname;Geldautomaat;GM;Geldautomaat buitenland
+Incasso;Incasso;IC;Incasso 30 D
+Overschrijving;Overschrijving;OV;Girotel;Online bankieren
+Periodieke overschrijving;Periodieke overschrijving;PO;POV
+Ontvangst;Storting;ST;Verzamelbetaling;VZ;CredBet;Verzamelgiro
+Kosten;Tarifering;Diversen;DV
+Chipkaart opladen;Chipcard laden

@@ -1,0 +1,69 @@
+1;Inkomen
+2;Werk
+3;Salaris
+3;Vakantiegeld
+3;Reiskostenvergoeding
+2;Uitkeringen en pensioen
+2;Toeslagen
+3;Zorgtoeslag
+3;Huurtoeslag
+3;Kinderbijslag
+3;Kinderopvangtoeslag
+2;Overig inkomen
+3;Rente
+3;Teruggave belasting
+3;Ontvangen van anderen
+1;Wonen
+2;Huur of hypotheek
+2;Energie
+2;Water
+2;Gemeentelijke belastingen
+2;Waterschap
+2;Onderhoud en inrichting
+2;Tuin
+1;Verzekeringen
+2;Zorgverzekering
+2;Inboedel en opstal
+2;Aansprakelijkheid
+2;Autoverzekering
+2;Overige verzekeringen
+1;Abonnementen
+2;Internet en tv
+2;Mobiel
+2;Streaming
+2;Kranten en tijdschriften
+2;Sport en clubs
+1;Vervoer
+2;Brandstof
+2;Openbaar vervoer
+2;Parkeren
+2;Onderhoud auto
+2;Wegenbelasting
+2;Fiets
+1;Huishouden
+2;Supermarkt
+2;Drogist
+2;Kleding en schoenen
+2;Kapper
+2;Huisdieren
+1;Gezondheid
+2;Eigen risico
+2;Apotheek
+2;Tandarts
+1;Kinderen
+2;Opvang
+2;School
+2;Zakgeld
+1;Vrije tijd
+2;Uit eten
+2;Vakantie
+2;Hobby
+2;Cadeaus
+2;Goede doelen
+1;Geldzaken
+2;Bankkosten
+2;Sparen
+2;Beleggen
+2;Aflossing
+2;Contant geld
+2;Diversen

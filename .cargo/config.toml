@@ -1,0 +1,3 @@
+# Build into "build/" so a running copy of the program (which Windows locks) never blocks a new build.
+[build]
+target-dir = "build"
