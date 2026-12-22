@@ -28,6 +28,8 @@ pub struct Settings {
     pub check_double_mode: u8,
     pub filter_last_import: bool,
     pub case_convert_import: bool,
+    /// a bank file chosen in another folder is also copied to the import folder
+    pub import_copy: bool,
     /// 0 none, 1 copy, 2 move
     pub attachment_action: u8,
     pub color_neg: [u8; 3],
@@ -89,6 +91,7 @@ impl Default for Settings {
             check_double_mode: 1,
             filter_last_import: true,
             case_convert_import: false,
+            import_copy: false,
             attachment_action: 0,
             color_neg: [0xff, 0, 0],
             color_pos: [0, 0, 0xff],

@@ -432,9 +432,9 @@ mod tests {
         for id in [1i32, 2] {
             s(&mut b, "NL00DEMO0000000001");
             b.extend((2_440_588u32 + 20_000).to_be_bytes());
-            s(&mut b, "Jumbo");
+            s(&mut b, "Supermarkt");
             s(&mut b, "");
-            s(&mut b, "Jumbo De Boeck");
+            s(&mut b, "Supermarkt Voorbeeld");
             b.extend((-9.12f64).to_be_bytes());
             s(&mut b, "EUR");
             s(&mut b, "bc");

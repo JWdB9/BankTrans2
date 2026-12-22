@@ -328,6 +328,8 @@ pub struct App {
     pub pending: Vec<Act>,
     pub message: Option<(String, String)>,
     pub save_note: Option<SaveNote>,
+    /// the file and its number of accounts in the previous frame, to notice a new account
+    accs_seen: (Option<PathBuf>, usize),
     pub marked: Option<Marked>,
     /// the question before closing is answered: the window may close
     closing: bool,
@@ -397,6 +399,7 @@ impl App {
             pending: Vec::new(),
             message: None,
             save_note: None,
+            accs_seen: (None, 0),
             marked: None,
             closing: false,
             confirm: None,
@@ -445,6 +448,7 @@ impl App {
                 "rekeningen" => app.pending.push(Act::Accounts),
                 "jaarsaldi" => app.pending.push(Act::Accounts),
 
+                "instellingen-import" => app.dlg.settings_import_tab(),
                 "transactietypes" => app.pending.push(Act::Types),
                 "leren" => app.pending.push(Act::LearnHistory),
                 "overnemen" => app.pending.push(Act::Migrate),
@@ -491,6 +495,15 @@ impl App {
                     }
                     _ => {}
                 }
+            }
+            if start.windows.iter().any(|w| w.eq_ignore_ascii_case("oude-boom")) {
+                // demo: an administration from the old program, with its Rekeningen folder in the categories
+                app.admin.categories.truncate(1);
+                let _ = app.admin.add_category(None, "Rekeningen");
+                let c = app.admin.categories.len() - 1;
+                let _ = app.admin.add_category(Some(c), "NL00DEMO0000000001");
+                let _ = app.admin.add_category(None, "Filters");
+                app.admin.accounts.push(Account::new("NL00DEMO0000000003"));
             }
             if start.windows.iter().any(|w| w.eq_ignore_ascii_case("splitsen")) {
                 // demo: the split window for a supermarket payment, partly filled in
@@ -1603,7 +1616,15 @@ impl App {
                     self.cat_tree(ui, None);
                 });
             // accounts
-            egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, ui.make_persistent_id("el_accs"), self.settings.expand_account)
+            // open at the start when the old program's list was in the tree (now hidden), and when an account is added
+            let old_list = (0..self.admin.categories.len()).any(|c| self.admin.is_old_folder(c));
+            let mut accs_state = egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, ui.make_persistent_id("el_accs"), self.settings.expand_account || old_list);
+            let now = (self.path.clone(), self.admin.accounts.len());
+            if now.0 == self.accs_seen.0 && now.1 > self.accs_seen.1 {
+                accs_state.set_open(true);
+            }
+            self.accs_seen = now;
+            accs_state
                 .show_header(ui, |ui| {
                     let r = ui.add(egui::Label::new(RichText::new("Rekeningen").strong()).sense(egui::Sense::click()));
                     r.context_menu(|ui| {
@@ -1687,6 +1708,9 @@ impl App {
 
     fn cat_tree(&mut self, ui: &mut egui::Ui, parent: Option<usize>) {
         for c in self.admin.children(parent) {
+            if self.admin.is_old_folder(c) {
+                continue;
+            }
             let name = self.admin.categories[c].name.clone();
             let has_children = self.admin.has_children(c);
             let on = self.filter.category == CatFilter::One(name.clone()) || (self.filter.category == CatFilter::Tree && self.tree_cats.contains(&c));

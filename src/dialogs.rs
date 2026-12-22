@@ -30,6 +30,8 @@ pub struct ImportResult {
     added: usize,
     doubles: usize,
     errors: Vec<String>,
+    /// what happened with the copy for the import folder
+    note: String,
 }
 
 #[derive(Default)]
@@ -280,6 +282,11 @@ impl Dialogs {
         self.help_window(ctx);
     }
 
+    /// Opens Instellingen on the tab Import (screenshots).
+    pub fn settings_import_tab(&mut self) {
+        self.settings = Some(SettingsDlg { s: Settings { import_copy: true, ..Default::default() }, import_dir: String::new(), backup_dir: String::new(), attachment_dir: String::new(), join: false, tab: 2 });
+    }
+
     // ============================================================ import
 
     fn start_import(&mut self, app: &mut App) {
@@ -347,6 +354,7 @@ impl Dialogs {
                 added: 0,
                 doubles: 0,
                 errors: p.errors.clone(),
+                note: String::new(),
             };
             let mut first_account = String::new();
             for mut t in p.transactions {
@@ -374,6 +382,14 @@ impl Dialogs {
                 app.admin.transactions.push(t);
                 new_idx.push(app.admin.transactions.len() - 1);
                 res.added += 1;
+            }
+            // keep a copy in the import folder; before archiving, which may move the file
+            if app.settings.import_copy {
+                match copy_to_import(&path, &import_dir(&app.admin)) {
+                    Ok(Some(p)) => res.note = format!("gekopieerd naar {}", p.display()),
+                    Ok(None) => {}
+                    Err(e) => res.errors.push(format!("kopiëren naar de importmap mislukt: {e}")),
+                }
             }
             // archive the bank file when the account asks for it
             if !first_account.is_empty() {
@@ -470,6 +486,9 @@ impl Dialogs {
                         for e in r.errors.iter().take(30) {
                             ui.colored_label(egui::Color32::from_rgb(180, 0, 0), format!("{}: {}", r.file, e));
                         }
+                    }
+                    for r in self.import.results.iter().filter(|r| !r.note.is_empty()) {
+                        ui.weak(format!("{}: {}", r.file, r.note));
                     }
                     for f in &self.import.failed {
                         ui.colored_label(egui::Color32::from_rgb(180, 0, 0), f);
@@ -858,6 +877,7 @@ impl Dialogs {
                     ui.checkbox(&mut s.case_convert_import, "Omschrijving en naam omzetten naar beginhoofdletters");
                     ui.checkbox(&mut d.join, "Opmerkingen achter de omschrijving zetten");
                     folder_row(ui, "Map voor bankbestanden:", &mut d.import_dir, &def_import);
+                    ui.checkbox(&mut s.import_copy, "Bankbestand uit een andere map ook naar deze map kopiëren").on_hover_text("Kiest u bij Importeren een bestand uit bijvoorbeeld Downloads, dan komt er een kopie in de map voor bankbestanden. Het origineel blijft staan.");
                 }
                 3 => {
                     ui.checkbox(&mut s.dark_mode, "Donkere modus");
@@ -1345,6 +1365,31 @@ pub fn test_profile(p: &Profile, f: &Path) -> String {
     out
 }
 
+/// Copies an imported bank file to the import folder. None: it is already there (in the folder or a
+/// folder below it, or the same file was copied before). Another file with that name is never replaced:
+/// the copy becomes "name (2).csv".
+fn copy_to_import(path: &Path, dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    std::fs::create_dir_all(dir)?;
+    if std::fs::canonicalize(path)?.starts_with(std::fs::canonicalize(dir)?) {
+        return Ok(None);
+    }
+    let data = std::fs::read(path)?;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut n = 1;
+    loop {
+        let target = dir.join(if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") });
+        if !target.exists() {
+            std::fs::copy(path, &target)?;
+            return Ok(Some(target));
+        }
+        if target.is_file() && std::fs::read(&target)? == data {
+            return Ok(None);
+        }
+        n += 1;
+    }
+}
+
 fn archive_file(path: &Path, acc: &Account) -> Result<(), String> {
     let dir = PathBuf::from(&acc.archive_dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1433,4 +1478,35 @@ pub fn add_attachment(app: &mut App) {
     let t = app.admin.transactions[c].clone();
     app.edit.load(&t, Some(c));
     app.changed();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_a_bank_file_to_the_import_folder() {
+        let base = std::env::temp_dir().join(format!("bt2-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (down, imp) = (base.join("Downloads"), base.join("Import"));
+        std::fs::create_dir_all(&down).unwrap();
+        let f = down.join("bank.csv");
+        std::fs::write(&f, "a").unwrap();
+        // the folder is made, the original stays
+        assert_eq!(copy_to_import(&f, &imp).unwrap(), Some(imp.join("bank.csv")));
+        assert!(f.is_file());
+        // the same file again: nothing to do; a file in the import folder itself, or below it, too
+        assert_eq!(copy_to_import(&f, &imp).unwrap(), None);
+        assert_eq!(copy_to_import(&imp.join("bank.csv"), &imp).unwrap(), None);
+        std::fs::create_dir_all(imp.join("2025")).unwrap();
+        std::fs::write(imp.join("2025/x.csv"), "x").unwrap();
+        assert_eq!(copy_to_import(&imp.join("2025/x.csv"), &imp).unwrap(), None);
+        // another file with the same name does not replace the first
+        std::fs::write(&f, "b").unwrap();
+        assert_eq!(copy_to_import(&f, &imp).unwrap(), Some(imp.join("bank (2).csv")));
+        assert_eq!(copy_to_import(&f, &imp).unwrap(), None);
+        assert_eq!(std::fs::read_to_string(imp.join("bank.csv")).unwrap(), "a");
+        assert!(copy_to_import(&down.join("weg.csv"), &imp).is_err());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

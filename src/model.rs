@@ -532,6 +532,12 @@ impl Admin {
     pub fn children(&self, parent: Option<usize>) -> Vec<usize> {
         (0..self.categories.len()).filter(|&i| self.categories[i].parent == parent).collect()
     }
+    /// "Rekeningen" and "Filters" at the top of the categories: folders of the old program's tree that
+    /// came along with the import. They are not categories; the real lists are kept separately.
+    pub fn is_old_folder(&self, c: usize) -> bool {
+        let x = &self.categories[c];
+        x.parent.is_none() && matches!(x.name.to_lowercase().as_str(), "rekeningen" | "filters")
+    }
     pub fn cat_index(&self, name: &str) -> Option<usize> {
         self.categories.iter().position(|c| c.name.eq_ignore_ascii_case(name))
     }

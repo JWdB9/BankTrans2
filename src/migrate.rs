@@ -548,7 +548,7 @@ mod tests {
         let data = base.join("data");
         std::fs::create_dir_all(data.join("Backup")).unwrap();
         std::fs::write(data.join("settings.json"), "{}").unwrap();
-        std::fs::write(data.join("JW.bt2"), "{}").unwrap();
+        std::fs::write(data.join("Mijn.bt2"), "{}").unwrap();
         let h = Home::at(&data).unwrap();
         assert_eq!(h.admins, data);
         assert_eq!(h.counts().admins, 1);

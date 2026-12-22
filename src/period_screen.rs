@@ -240,7 +240,7 @@ impl PeriodScreen {
         }
         let mut out = Vec::new();
         // "Rekeningen" and "Filters" are folders of the old program's tree, not categories with amounts
-        let tops: Vec<usize> = admin.children(None).into_iter().filter(|&c| !matches!(admin.categories[c].name.to_lowercase().as_str(), "rekeningen" | "filters")).collect();
+        let tops: Vec<usize> = admin.children(None).into_iter().filter(|&c| !admin.is_old_folder(c)).collect();
         for (k, c) in tops.into_iter().enumerate() {
             walk(self, admin, g, c, 0, k, &matches, !find.is_empty(), &mut out);
         }
