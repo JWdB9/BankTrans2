@@ -107,6 +107,34 @@
         </columns>
     </importformat>
     <importformat>
+        <name>Knab</name>
+        <version>2026-12</version>
+        <type>delimited</type>
+        <dateformat>dd-MM-yyyy</dateformat>
+        <selectaccount>0</selectaccount>
+        <delimiter>;</delimiter>
+        <decimal>,</decimal>
+        <skiplines>0</skiplines>
+        <debitchar>Af</debitchar>
+        <columns>
+            <column><name>Rekeningnummer</name><mapping>Account</mapping></column>
+            <column><name>Transactiedatum</name><mapping>PostedDate</mapping></column>
+            <column><name>Valutacode</name><mapping>Currency</mapping></column>
+            <column><name>CreditDebet</name><mapping>CreditDebit</mapping></column>
+            <column><name>Bedrag</name><mapping>Amount</mapping></column>
+            <column><name>Tegenrekeningnummer</name><mapping>RefAccount</mapping></column>
+            <column><name>Tegenrekeninghouder</name><mapping>RefAccountName</mapping></column>
+            <column><name>Valutadatum</name><mapping>InterestDate</mapping></column>
+            <column><name>Betaalwijze</name><mapping>Type</mapping></column>
+            <column><name>Omschrijving</name><mapping>Description</mapping></column>
+            <column><name>Type betaling</name><mapping>Code</mapping></column>
+            <column><name>Machtigingsnummer</name><mapping>Remarks</mapping></column>
+            <column><name>Incassant ID</name><mapping>Remarks</mapping></column>
+            <column><name>Referentie</name><mapping>Remarks</mapping></column>
+            <column><name>Boekdatum</name></column>
+        </columns>
+    </importformat>
+    <importformat>
         <name>Van Lanschot</name>
         <version>2019-01</version>
         <type>delimited</type>

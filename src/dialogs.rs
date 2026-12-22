@@ -43,7 +43,30 @@ pub struct ImportJob {
     results: Vec<ImportResult>,
     failed: Vec<String>,
     show_results: bool,
+    /// the administration, filter and "changed" mark from before the import, for Annuleren
+    before: Option<(Admin, Filter, bool)>,
+    /// imported files, to copy and archive after OK; with the account they belong to
+    files: Vec<(PathBuf, Option<Account>)>,
 }
+
+impl ImportJob {
+    /// The result is shown and OK or Annuleren is not chosen yet.
+    pub fn waiting(&self) -> bool {
+        self.show_results
+    }
+
+    /// Made-up result, for the screenshot.
+    pub fn demo() -> ImportJob {
+        ImportJob {
+            results: vec![ImportResult { file: "voorbeeld.csv".into(), profile: "Knab (2026-12)".into(), read: 12, added: 12, doubles: 0, errors: vec![SIGN_WARNING.into()], note: String::new() }],
+            show_results: true,
+            before: Some((Admin::default(), Filter::default(), false)),
+            ..Default::default()
+        }
+    }
+}
+
+const SIGN_WARNING: &str = "let op: het bestand heeft een kolom Af/Bij, maar dit importformaat gebruikt die niet. Alle bedragen zijn als inkomsten gelezen. Kies Annuleren en stel in Bewerken, Importformaten bij die kolom Af/Bij en het 'Debit teken' in.";
 
 // ------------------------------------------------------------------ profiles editor
 
@@ -339,6 +362,7 @@ impl Dialogs {
         let mode = app.settings.check_double_mode;
         let existing: HashSet<String> = app.admin.transactions.iter().map(|t| import::double_key(t, mode)).collect();
         let parsed = std::mem::take(&mut self.import.parsed);
+        self.import.before = Some((app.admin.clone(), app.filter.clone(), app.dirty));
         let mut new_idx: Vec<usize> = Vec::new();
         let any_new = parsed.iter().any(|(_, p)| !p.transactions.is_empty());
         if any_new {
@@ -356,6 +380,9 @@ impl Dialogs {
                 errors: p.errors.clone(),
                 note: String::new(),
             };
+            if p.profile.ignores_sign() && !p.transactions.is_empty() && p.transactions.iter().all(|t| t.amount >= 0.0) {
+                res.errors.insert(0, SIGN_WARNING.into());
+            }
             let mut first_account = String::new();
             for mut t in p.transactions {
                 if existing.contains(&import::double_key(&t, mode)) {
@@ -383,24 +410,12 @@ impl Dialogs {
                 new_idx.push(app.admin.transactions.len() - 1);
                 res.added += 1;
             }
-            // keep a copy in the import folder; before archiving, which may move the file
-            if app.settings.import_copy {
-                match copy_to_import(&path, &import_dir(&app.admin)) {
-                    Ok(Some(p)) => res.note = format!("gekopieerd naar {}", p.display()),
-                    Ok(None) => {}
-                    Err(e) => res.errors.push(format!("kopiëren naar de importmap mislukt: {e}")),
-                }
+            if app.settings.import_copy && !inside(&path, &import_dir(&app.admin)) {
+                res.note = format!("met OK komt er een kopie in {}", import_dir(&app.admin).display());
             }
-            // archive the bank file when the account asks for it
-            if !first_account.is_empty() {
-                if let Some(acc) = app.admin.accounts.iter().find(|a| a.number == first_account).cloned() {
-                    if !acc.archive_dir.is_empty() {
-                        if let Err(e) = archive_file(&path, &acc) {
-                            res.errors.push(format!("archiveren mislukt: {e}"));
-                        }
-                    }
-                }
-            }
+            // the file itself is copied and archived after OK
+            let acc = app.admin.accounts.iter().find(|a| !first_account.is_empty() && a.number == first_account && !a.archive_dir.is_empty()).cloned();
+            self.import.files.push((path, acc));
             self.import.results.push(res);
         }
         app.admin.ensure_accounts();
@@ -422,9 +437,41 @@ impl Dialogs {
         self.import.show_results = true;
     }
 
+    /// OK after an import: copy the bank files to the import folder and archive them, where asked.
+    pub fn import_accept(&mut self, app: &mut App) {
+        let job = std::mem::take(&mut self.import);
+        let mut errors = Vec::new();
+        for (path, acc) in job.files {
+            let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            // first the copy: archiving may move the file
+            if app.settings.import_copy {
+                if let Err(e) = copy_to_import(&path, &import_dir(&app.admin)) {
+                    errors.push(format!("{name}: kopiëren naar de importmap mislukt: {e}"));
+                }
+            }
+            if let Some(acc) = acc {
+                if let Err(e) = archive_file(&path, &acc) {
+                    errors.push(format!("{name}: archiveren mislukt: {e}"));
+                }
+            }
+        }
+        if !errors.is_empty() {
+            app.info("Importeren", errors.join("\n"));
+        }
+    }
+
+    /// Annuleren after an import: nothing of it stays, and no file is copied or moved.
+    pub fn import_cancel(&mut self, app: &mut App) {
+        let job = std::mem::take(&mut self.import);
+        if let Some((admin, filter, dirty)) = job.before {
+            app.undo_import(admin, filter, dirty);
+        }
+    }
+
     fn import_windows(&mut self, app: &mut App, ctx: &Context) {
         if self.import.asking.is_some() {
             let mut done: Option<bool> = None;
+            let mut cancel = false;
             let item = self.import.asking.as_ref().unwrap();
             let fname = item.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let ptitle = item.profile.title();
@@ -444,12 +491,17 @@ impl Dialogs {
                     if ui.button("OK").clicked() && !self.import.account_input.trim().is_empty() {
                         done = Some(true);
                     }
-                    if ui.button("Overslaan").clicked() {
+                    if ui.button("Overslaan").on_hover_text("Dit bestand niet importeren").clicked() {
                         done = Some(false);
+                    }
+                    if ui.button("Annuleren").on_hover_text("Niets importeren").clicked() {
+                        cancel = true;
                     }
                 });
             });
-            if let Some(ok) = done {
+            if cancel {
+                self.import = ImportJob::default();
+            } else if let Some(ok) = done {
                 let item = self.import.asking.take().unwrap();
                 if ok {
                     let acc = self.import.account_input.clone();
@@ -461,8 +513,13 @@ impl Dialogs {
         }
         if self.import.show_results {
             let mut close = false;
-            window("Importeren").anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
+            let mut cancel = false;
+            // the rest of the program waits for the answer
+            egui::Modal::new(egui::Id::new("import_result")).show(ctx, |ui| {
+                ui.set_max_width((ctx.content_rect().width() - 80.0).max(300.0));
+                ui.heading("Importeren");
+                ui.separator();
+                egui::ScrollArea::both().max_height(400.0).show(ui, |ui| {
                     if self.import.results.is_empty() && self.import.failed.is_empty() {
                         ui.label("Er is niets ingelezen.");
                     }
@@ -495,12 +552,19 @@ impl Dialogs {
                     }
                 });
                 ui.add_space(6.0);
-                if ui.button("OK").clicked() {
-                    close = true;
-                }
+                ui.horizontal(|ui| {
+                    if ui.button("OK").clicked() {
+                        close = true;
+                    }
+                    if self.import.results.iter().any(|r| r.added > 0) && ui.button("Annuleren").on_hover_text("De import ongedaan maken: alles wordt weer zoals ervoor").clicked() {
+                        cancel = true;
+                    }
+                });
             });
             if close {
-                self.import = ImportJob::default();
+                self.import_accept(app);
+            } else if cancel {
+                self.import_cancel(app);
             }
         }
     }
@@ -1271,12 +1335,25 @@ pub fn profile_from_sample() -> Option<Profile> {
         p.delimiter = delim;
         import::split_delimited(&text, delim, '"')
     };
+    guess_columns(&mut p, &rows)?;
+    Some(p)
+}
+
+/// Fills the columns, date format, decimal sign and debit text of a new format from a sample file.
+fn guess_columns(p: &mut Profile, rows: &[Vec<String>]) -> Option<()> {
     let header = rows.first()?;
     let sample = rows.get(1);
     for (k, h) in header.iter().enumerate() {
         let name = h.trim().to_string();
         let low = name.to_lowercase();
-        let target = guess_target(&low);
+        let mut target = guess_target(&low);
+        // these hold one value: a second column would overwrite the first
+        if matches!(target, Target::PostedDate | Target::InterestDate | Target::Account | Target::RefAccount | Target::RefAccountBic | Target::Currency | Target::CreditDebit) && p.columns.iter().any(|c| c.target == target) {
+            target = Target::None;
+        }
+        if target == Target::CreditDebit {
+            p.debit = guess_debit(rows.iter().skip(1).filter_map(|r| r.get(k)).map(|s| s.trim()));
+        }
         p.columns.push(Column { name, target, prefix: String::new() });
         if target == Target::Amount {
             if let Some(v) = sample.and_then(|r| r.get(k)) {
@@ -1291,12 +1368,35 @@ pub fn profile_from_sample() -> Option<Profile> {
             }
         }
     }
-    Some(p)
+    Some(())
 }
 
-fn guess_target(h: &str) -> Target {
+/// The text that marks an expense in an Af/Bij column. When the sample holds only income, it follows from that.
+fn guess_debit<'a>(values: impl Iterator<Item = &'a str>) -> String {
+    let mut income = "";
+    for v in values {
+        let low = v.to_lowercase();
+        for (start, debit) in [("af", "Af"), ("d", "D"), ("-", "-")] {
+            if low.starts_with(start) {
+                return debit.into();
+            }
+        }
+        for (start, debit) in [("bij", "Af"), ("c", "D"), ("+", "-")] {
+            if low.starts_with(start) {
+                income = debit;
+            }
+        }
+    }
+    income.into()
+}
+
+pub fn guess_target(h: &str) -> Target {
     let has = |w: &[&str]| w.iter().any(|x| h.contains(x));
-    if has(&["tegenrekening", "counterparty", "tegenpartij iban", "rekening tegenpartij"]) {
+    if has(&["creditdebet", "creditdebit", "debetcredit", "debitcredit", "credit/debet", "debet/credit", "bij/af", "bij af"]) {
+        Target::CreditDebit
+    } else if has(&["rekeninghouder"]) {
+        Target::RefAccountName
+    } else if has(&["tegenrekening", "counterparty", "tegenpartij iban", "rekening tegenpartij"]) {
         Target::RefAccount
     } else if has(&["bic"]) {
         Target::RefAccountBic
@@ -1316,7 +1416,7 @@ fn guess_target(h: &str) -> Target {
         Target::Account
     } else if has(&["omschrijving", "description", "mededeling"]) {
         Target::Description
-    } else if has(&["mutatiesoort", "type", "soort"]) {
+    } else if has(&["mutatiesoort", "type", "soort", "betaalwijze"]) {
         Target::BankType
     } else if has(&["code"]) {
         Target::BankCode
@@ -1365,12 +1465,17 @@ pub fn test_profile(p: &Profile, f: &Path) -> String {
     out
 }
 
+/// Is the file in this folder, or in a folder below it?
+fn inside(path: &Path, dir: &Path) -> bool {
+    matches!((std::fs::canonicalize(path), std::fs::canonicalize(dir)), (Ok(p), Ok(d)) if p.starts_with(&d))
+}
+
 /// Copies an imported bank file to the import folder. None: it is already there (in the folder or a
 /// folder below it, or the same file was copied before). Another file with that name is never replaced:
 /// the copy becomes "name (2).csv".
 fn copy_to_import(path: &Path, dir: &Path) -> std::io::Result<Option<PathBuf>> {
     std::fs::create_dir_all(dir)?;
-    if std::fs::canonicalize(path)?.starts_with(std::fs::canonicalize(dir)?) {
+    if inside(path, dir) {
         return Ok(None);
     }
     let data = std::fs::read(path)?;
@@ -1483,6 +1588,56 @@ pub fn add_attachment(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const KNAB: &str = "Rekeningnummer;Transactiedatum;Valutacode;CreditDebet;Bedrag;Tegenrekeningnummer;Tegenrekeninghouder;Valutadatum;Betaalwijze;Omschrijving;Type betaling;Machtigingsnummer;Incassant ID;Referentie;Boekdatum\nNL00DEMO0000000001;02-01-2026;EUR;Bijschrijvingen;200,00;NL00DEMO0000000002;Voorbeeld;02-01-2026;Overboeking;Test;;;;A1;03-01-2026\nNL00DEMO0000000001;05-01-2026;EUR;Afschrijvingen;2,46;NL00DEMO0000000003;Parkeren;05-01-2026;iDEAL;Test;;;;A2;06-01-2026\n";
+
+    #[test]
+    fn knab_2026_expenses_are_negative() {
+        let dir = std::env::temp_dir().join(format!("bt2-knab-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("knab.csv");
+        std::fs::write(&f, KNAB).unwrap();
+        // a format made earlier from a sample, which ignored the column, must not win
+        let mut ps = profiles::shipped();
+        let mut bad = ps.iter().find(|p| p.name == "Knab" && p.version == "2026-12").unwrap().clone();
+        bad.name = "Eigen".into();
+        bad.version = "2027-01".into();
+        bad.columns[3].target = Target::None;
+        assert!(bad.ignores_sign());
+        assert!(profiles::shipped().iter().all(|p| !p.ignores_sign()));
+        ps.push(bad);
+        let (p, rows, start) = import::detect(&f, &ps).unwrap();
+        assert_eq!(p.title(), "Knab (2026-12)");
+        let check = |p: &Profile, start| {
+            let t = import::parse(p, &rows, start, None).transactions;
+            assert_eq!(t.iter().map(|t| t.amount).collect::<Vec<_>>(), [200.0, -2.46]);
+            assert_eq!((t[1].ref_account.as_str(), t[1].ref_name.as_str(), fmt_date(t[1].posted_date).as_str()), ("NL00DEMO0000000003", "Parkeren", "05/01/2026"));
+        };
+        check(&p, start);
+        // a new format made from this file gets it right by itself
+        let mut own = Profile { delimiter: ';', ..Default::default() };
+        guess_columns(&mut own, &rows).unwrap();
+        assert_eq!(own.debit, "Af");
+        check(&own, 1);
+        assert_eq!(guess_debit(["C", "C"].into_iter()), "D");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// With an own file: BT2_FILE (administration), BT2_IMPORT (bank file). Only reads.
+    #[test]
+    #[ignore]
+    fn import_of_an_own_file() {
+        let a: Admin = serde_json::from_slice(&std::fs::read(std::env::var("BT2_FILE").unwrap()).unwrap()).unwrap();
+        let (ps, _) = profiles::load_all(Path::new(&std::env::var("BT2_PROFILES").unwrap()), false);
+        let ps: Vec<Profile> = ps.into_iter().chain(profiles::shipped()).collect();
+        let (p, rows, start) = import::detect(Path::new(&std::env::var("BT2_IMPORT").unwrap()), &ps).unwrap();
+        let r = import::parse(&p, &rows, start, None);
+        println!("{} read {} errors {} expenses {}", p.title(), r.transactions.len(), r.errors.len(), r.transactions.iter().filter(|t| t.amount < 0.0).count());
+        for mode in 0..3 {
+            let have: HashSet<String> = a.transactions.iter().map(|t| import::double_key(t, mode)).collect();
+            println!("mode {mode}: doubles {}", r.transactions.iter().filter(|t| have.contains(&import::double_key(t, mode))).count());
+        }
+    }
 
     #[test]
     fn copies_a_bank_file_to_the_import_folder() {

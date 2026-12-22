@@ -222,7 +222,7 @@ pub fn load_rows(path: &Path, p: &Profile) -> Result<Vec<Vec<String>>, String> {
     }
 }
 
-/// Find the profile for a file: the newest version that fits.
+/// Find the profile for a file: the newest version that fits, preferring one that knows income from expenses.
 pub fn detect(path: &Path, profiles: &[Profile]) -> Option<(Profile, Vec<Vec<String>>, usize)> {
     let is_xlsx = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("xls"));
     let mut best: Option<(Profile, Vec<Vec<String>>, usize)> = None;
@@ -255,7 +255,10 @@ pub fn detect(path: &Path, profiles: &[Profile]) -> Option<(Profile, Vec<Vec<Str
         if let Some(start) = fits(p, &rows) {
             let better = match &best {
                 None => true,
-                Some((b, _, _)) => (p.has_header() && !b.has_header()) || (p.has_header() == b.has_header() && p.version > b.version),
+                Some((b, _, _)) => {
+                    let rank = |x: &Profile| (x.has_header(), !x.ignores_sign());
+                    rank(p) > rank(b) || (rank(p) == rank(b) && p.version > b.version)
+                }
             };
             if better {
                 best = Some((p.clone(), rows, start));
@@ -374,7 +377,8 @@ pub fn double_key(t: &Transaction, mode: u8) -> String {
     let mut k = format!("{}|{}|{:.2}", t.account, t.posted_date, t.amount);
     if mode >= 1 {
         k.push('|');
-        k.push_str(&t.ref_account);
+        // older data sometimes lost the zeros in front of a number
+        k.push_str(t.ref_account.trim_start_matches('0'));
     }
     if mode >= 2 {
         k.push('|');
@@ -398,6 +402,14 @@ mod tests {
         assert_eq!(parse_amount("1.234,56", ','), Some(1234.56));
         assert_eq!(parse_amount("-22,50", ','), Some(-22.5));
         assert_eq!(parse_amount("1,234.56", '.'), Some(1234.56));
+    }
+    #[test]
+    fn doubles_ignore_zeros_in_front() {
+        let a = Transaction { ref_account: "0012345".into(), ..Default::default() };
+        let b = Transaction { ref_account: "12345".into(), ..Default::default() };
+        let c = Transaction { ref_account: "123450".into(), ..Default::default() };
+        assert_eq!(double_key(&a, 1), double_key(&b, 1));
+        assert_ne!(double_key(&b, 1), double_key(&c, 1));
     }
     #[test]
     fn demo() {

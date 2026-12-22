@@ -448,6 +448,7 @@ impl App {
                 "rekeningen" => app.pending.push(Act::Accounts),
                 "jaarsaldi" => app.pending.push(Act::Accounts),
 
+                "import-resultaat" => app.dlg.import = crate::dialogs::ImportJob::demo(),
                 "instellingen-import" => app.dlg.settings_import_tab(),
                 "transactietypes" => app.pending.push(Act::Types),
                 "leren" => app.pending.push(Act::LearnHistory),
@@ -494,6 +495,19 @@ impl App {
                         app.dlg.report.per_period.screen = s;
                     }
                     _ => {}
+                }
+            }
+            // check of a real import: the file in BT2_IMPORT, and with "-annuleren" cancelled again
+            for (key, cancel) in [("import-proef", false), ("import-proef-annuleren", true)] {
+                if start.windows.iter().any(|w| w.eq_ignore_ascii_case(key)) {
+                    if let Some(f) = std::env::var_os("BT2_IMPORT") {
+                        let mut d = std::mem::take(&mut app.dlg);
+                        d.import_files(&mut app, vec![PathBuf::from(f)]);
+                        if cancel {
+                            d.import_cancel(&mut app);
+                        }
+                        app.dlg = d;
+                    }
                 }
             }
             if start.windows.iter().any(|w| w.eq_ignore_ascii_case("oude-boom")) {
@@ -879,6 +893,18 @@ impl App {
             }
         }
         self.needs_refresh = true;
+    }
+
+    /// Annuleren after an import: everything back as it was before.
+    pub fn undo_import(&mut self, admin: Admin, filter: Filter, dirty: bool) {
+        self.admin = admin;
+        self.selected.clear();
+        self.current = None;
+        self.edit = EditState::default();
+        self.cat_selected = None;
+        self.set_filter(filter);
+        self.dirty = dirty;
+        self.status = "De import is geannuleerd".into();
     }
 
     pub fn save_to(&mut self, path: &Path) -> bool {
@@ -2507,7 +2533,16 @@ impl eframe::App for App {
             painter.galley(r.min + egui::vec2(6.0, 3.0), galley, Color32::WHITE);
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         }
-        let acts = std::mem::take(&mut self.pending);
+        let mut acts = std::mem::take(&mut self.pending);
+        // the import result waits for OK or Annuleren; only closing the program goes on (as with OK)
+        if self.dlg.import.waiting() {
+            acts.retain(|a| matches!(a, Act::Exit));
+            if !acts.is_empty() {
+                let mut d = std::mem::take(&mut self.dlg);
+                d.import_accept(self);
+                self.dlg = d;
+            }
+        }
         for a in acts {
             self.handle(a, &ctx);
         }

@@ -161,6 +161,10 @@ impl Profile {
     pub fn has_header(&self) -> bool {
         self.columns.iter().any(|c| !c.name.trim().is_empty())
     }
+    /// The file has an Af/Bij column, but this format does nothing with it: expenses would be read as income.
+    pub fn ignores_sign(&self) -> bool {
+        self.columns.iter().any(|c| crate::dialogs::guess_target(&c.name.trim().to_lowercase()) == Target::CreditDebit && (c.target == Target::None || (c.target == Target::CreditDebit && self.debit.is_empty())))
+    }
     pub fn needs_account(&self) -> bool {
         self.select_account || !self.columns.iter().any(|c| c.target == Target::Account)
     }
