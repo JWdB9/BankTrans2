@@ -448,6 +448,11 @@ impl App {
                 "rekeningen" => app.pending.push(Act::Accounts),
                 "jaarsaldi" => app.pending.push(Act::Accounts),
 
+                "formaat-naam" => {
+                    let mut d = std::mem::take(&mut app.dlg);
+                    d.profiles.demo_name(&app);
+                    app.dlg = d;
+                }
                 "import-resultaat" => app.dlg.import = crate::dialogs::ImportJob::demo(),
                 "instellingen-import" => app.dlg.settings_import_tab(),
                 "transactietypes" => app.pending.push(Act::Types),

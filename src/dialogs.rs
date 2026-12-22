@@ -1321,7 +1321,7 @@ pub fn profile_from_sample() -> Option<Profile> {
     let f = rfd::FileDialog::new().add_filter("Bankbestanden", &["csv", "txt", "tab", "xlsx"]).add_filter("Alle bestanden", &["*"]).pick_file()?;
     let is_xlsx = f.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
     let mut p = Profile {
-        name: f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
+        name: short_name(&f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()),
         version: Local::now().format("%Y-%m").to_string(),
         kind: if is_xlsx { Kind::Xlsx } else { Kind::Delimited },
         ..Default::default()
@@ -1337,6 +1337,13 @@ pub fn profile_from_sample() -> Option<Profile> {
     };
     guess_columns(&mut p, &rows)?;
     Some(p)
+}
+
+/// A short name for a format from a file name: at most two words, up to the first one with a digit
+/// (account numbers and dates).
+fn short_name(stem: &str) -> String {
+    let words: Vec<&str> = stem.split(|c: char| c.is_whitespace() || c == '_').filter(|w| !w.is_empty()).take_while(|w| !w.chars().any(|c| c.is_ascii_digit())).filter(|w| w.chars().any(|c| c.is_alphabetic())).take(2).collect();
+    if words.is_empty() { "Nieuw formaat".into() } else { words.join(" ") }
 }
 
 /// Fills the columns, date format, decimal sign and debit text of a new format from a sample file.
@@ -1637,6 +1644,13 @@ mod tests {
             let have: HashSet<String> = a.transactions.iter().map(|t| import::double_key(t, mode)).collect();
             println!("mode {mode}: doubles {}", r.transactions.iter().filter(|t| have.contains(&import::double_key(t, mode))).count());
         }
+    }
+
+    #[test]
+    fn short_names_for_formats() {
+        assert_eq!(short_name("Knab Transactieoverzicht  betaalrekening  NL00DEMO0000000001 - 2026-01-01"), "Knab Transactieoverzicht");
+        assert_eq!(short_name("CSV_O_accounts_20261221"), "CSV O");
+        assert_eq!(short_name("NL00DEMO0000000001"), "Nieuw formaat");
     }
 
     #[test]

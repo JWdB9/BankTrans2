@@ -17,6 +17,8 @@ pub struct ProfilesDlg {
     sel_col: Option<usize>,
     note: String,
     changed: bool,
+    /// a format made from a sample file, waiting for its name; true = the box was just opened
+    naming: Option<(Profile, bool)>,
 }
 
 fn delim_name(c: char) -> String {
@@ -28,6 +30,11 @@ fn delim_name(c: char) -> String {
 
 fn same(a: &Profile, b: &Profile) -> bool {
     a.name.eq_ignore_ascii_case(&b.name) && a.version == b.version
+}
+
+/// The format is the only one in its file (an own file can hold several).
+fn self_only(all: &[Profile], p: &Profile) -> bool {
+    all.iter().filter(|o| o.file == p.file).count() == 1
 }
 
 /// Put the content of `src` into `dst`, keeping the file it is stored in.
@@ -48,6 +55,60 @@ impl ProfilesDlg {
         self.sel_col = None;
         self.note.clear();
         self.changed = false;
+        self.naming = None;
+    }
+
+    /// The box that asks the name of a format made from a sample file.
+    fn name_box(&mut self, ctx: &Context) {
+        let Some((p, fresh)) = &mut self.naming else { return };
+        let mut done = None;
+        egui::Modal::new(egui::Id::new("pf_name")).show(ctx, |ui| {
+            ui.set_width(360.0);
+            ui.heading("Naam van het importformaat");
+            ui.add_space(4.0);
+            let r = ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY));
+            if *fresh {
+                r.request_focus();
+                *fresh = false;
+            }
+            let name = p.name.trim();
+            let taken = self.work.iter().any(|w| w.name.trim().eq_ignore_ascii_case(name) && w.version == p.version);
+            if taken {
+                ui.colored_label(egui::Color32::from_rgb(180, 0, 0), format!("Er is al een formaat '{name}' met versie {}.", p.version));
+            } else {
+                ui.weak("Bijvoorbeeld de naam van de bank.");
+            }
+            ui.add_space(6.0);
+            let ok = !name.is_empty() && !taken;
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.horizontal(|ui| {
+                if ui.add_enabled(ok, egui::Button::new("  OK  ")).clicked() || (enter && ok) {
+                    done = Some(true);
+                }
+                if ui.button("Annuleren").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    done = Some(false);
+                }
+            });
+            if enter && !ok {
+                r.request_focus();
+            }
+        });
+        if let Some(ok) = done {
+            let (mut p, _) = self.naming.take().unwrap();
+            if ok {
+                p.name = p.name.trim().to_string();
+                self.work.push(p);
+                self.sel = Some(self.work.len() - 1);
+                self.sel_col = None;
+                self.changed = true;
+            }
+        }
+    }
+
+    /// Opens the name box with a made-up format (screenshots).
+    pub fn demo_name(&mut self, app: &App) {
+        self.open(app);
+        self.naming = Some((Profile { name: "Knab Transactieoverzicht".into(), version: "2026-12".into(), ..Default::default() }, true));
     }
 
     fn add_new(&mut self) {
@@ -175,9 +236,20 @@ impl ProfilesDlg {
     /// Write everything to the Profiles folder and reload.
     fn commit(&mut self, app: &mut App) {
         let dir = app.profile_dir.clone();
+        let mut errors = self.write_all(&app.profiles, &dir);
+        let (ps, errs) = profiles::load_all(&dir, true);
+        app.profiles = ps;
+        errors.extend(errs);
+        if !errors.is_empty() {
+            app.info("Importformaten", format!("Niet alles kon worden opgeslagen:\n{}", errors.join("\n")));
+        }
+    }
+
+    /// `before`: the formats as they were read from the folder. Returns what went wrong.
+    fn write_all(&mut self, before: &[Profile], dir: &std::path::Path) -> Vec<String> {
         let mut errors = Vec::new();
         for f in std::mem::take(&mut self.deleted) {
-            if f.starts_with(&dir) && !self.work.iter().any(|p| p.file.as_ref() == Some(&f)) {
+            if f.starts_with(dir) && !self.work.iter().any(|p| p.file.as_ref() == Some(&f)) {
                 if let Err(e) = std::fs::remove_file(&f) {
                     if f.exists() {
                         errors.push(format!("{}: {e}", f.display()));
@@ -185,8 +257,16 @@ impl ProfilesDlg {
                 }
             }
         }
+        // an own format with a new name also gets a new file; the old one goes after the new one is written
+        let mut renamed: Vec<(usize, PathBuf)> = Vec::new();
+        for (k, p) in self.work.iter_mut().enumerate() {
+            let old = before.iter().find(|o| o.file.is_some() && o.file == p.file);
+            if !p.builtin && old.is_some_and(|o| o.file_name() != p.file_name()) && self_only(before, p) {
+                renamed.extend(p.file.take().filter(|f| f.starts_with(dir)).map(|f| (k, f)));
+            }
+        }
         let mut used: Vec<PathBuf> = self.work.iter().filter_map(|p| p.file.clone()).collect();
-        for p in &mut self.work {
+        for (k, p) in self.work.iter_mut().enumerate() {
             if p.file.is_none() {
                 let base = p.file_name();
                 let mut path = dir.join(&base);
@@ -198,16 +278,13 @@ impl ProfilesDlg {
                 used.push(path.clone());
                 p.file = Some(path);
             }
-            if let Err(e) = profiles::save(&dir, p) {
+            if let Err(e) = profiles::save(dir, p) {
                 errors.push(format!("{}: {e}", p.title()));
+            } else if let Some((_, old)) = renamed.iter().find(|(i, f)| *i == k && p.file.as_ref() != Some(f)) {
+                let _ = std::fs::remove_file(old);
             }
         }
-        let (ps, errs) = profiles::load_all(&dir, true);
-        app.profiles = ps;
-        errors.extend(errs);
-        if !errors.is_empty() {
-            app.info("Importformaten", format!("Niet alles kon worden opgeslagen:\n{}", errors.join("\n")));
-        }
+        errors
     }
 
     pub fn show(&mut self, app: &mut App, ctx: &Context) {
@@ -244,7 +321,12 @@ impl ProfilesDlg {
                 ui.vertical(|ui| {
                     ui.set_width(560.0);
                     if let Some(k) = self.sel.filter(|k| *k < self.work.len()) {
-                        ui.label(RichText::new(format!("Kolommen van {}", self.work[k].title())).strong());
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Naam:").strong());
+                            if ui.add(egui::TextEdit::singleline(&mut self.work[k].name).desired_width(400.0)).on_hover_text("Naam van het gekozen importformaat").changed() {
+                                self.changed = true;
+                            }
+                        });
                         egui::ScrollArea::vertical().id_salt("pf_cols").max_height(cols_h).show(ui, |ui| self.columns_grid(ui, k));
                     } else {
                         ui.weak("Kies een importformaat in de lijst.");
@@ -307,10 +389,7 @@ impl ProfilesDlg {
                 }
                 if ui.button("Maak van voorbeeldbestand...").clicked() {
                     if let Some(p) = crate::dialogs::profile_from_sample() {
-                        self.work.push(p);
-                        self.sel = Some(self.work.len() - 1);
-                        self.sel_col = None;
-                        self.changed = true;
+                        self.naming = Some((p, true));
                     }
                 }
                 if ui.add_enabled(self.sel.is_some(), egui::Button::new("Test met bestand...")).clicked() {
@@ -353,6 +432,7 @@ impl ProfilesDlg {
                 });
             });
         });
+        self.name_box(ctx);
         if !open {
             result = Some(false);
         }
@@ -472,5 +552,33 @@ impl ProfilesDlg {
         if let Some(c) = pick {
             self.sel_col = Some(c);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_name_gives_a_new_file() {
+        let dir = std::env::temp_dir().join(format!("bt2-formats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let make = |name: &str| {
+            let mut p = Profile { name: name.into(), version: "2026-12".into(), ..Default::default() };
+            p.columns.push(Column { name: "Bedrag".into(), target: Target::Amount, prefix: String::new() });
+            profiles::save(&dir, &mut p).unwrap();
+            p
+        };
+        let mut shipped = make("Bank");
+        shipped.builtin = true;
+        let before = vec![shipped, make("Lange naam"), make("Blijft")];
+        let mut d = ProfilesDlg { work: before.clone(), ..Default::default() };
+        d.work[1].name = "Kort".into();
+        assert!(d.write_all(&before, &dir).is_empty());
+        let mut files: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        files.sort();
+        assert_eq!(files, ["Bank_2026-12.xml", "Blijft_2026-12.xml", "Kort_2026-12.xml"]);
+        assert!(std::fs::read_to_string(dir.join("Kort_2026-12.xml")).unwrap().contains("<name>Kort</name>"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
