@@ -174,11 +174,13 @@ pub struct What {
     pub profiles: bool,
     pub attachments: bool,
     pub settings: bool,
+    /// put the categories and their criteria in the administration that is open
+    pub categories: bool,
 }
 
 impl Default for What {
     fn default() -> Self {
-        What { admins: true, backups: true, imports: true, profiles: true, attachments: true, settings: true }
+        What { admins: true, backups: true, imports: true, profiles: true, attachments: true, settings: true, categories: true }
     }
 }
 
@@ -289,6 +291,50 @@ fn moved_settings(src: &Home, dst: &Home) -> Option<Settings> {
     Some(s)
 }
 
+/// The administration of the old copy whose categories are used: the last one that was open there, else
+/// the newest. Not one with a password.
+fn categories_source(src: &Home) -> Result<(PathBuf, Admin), String> {
+    let last = src
+        .settings
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
+        .map(|s| PathBuf::from(s.file_name))
+        .filter(|p| p.is_file());
+    let newest = || files(&src.admins, &["bt2", "bav"]).into_iter().max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH));
+    let f = last.or_else(newest).ok_or("geen administratie gevonden")?;
+    let bytes = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+    let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let a = if bytes.starts_with(&crate::bav::MAGIC.to_be_bytes()) {
+        crate::bav::load(&bytes).map_err(|e| format!("{name}: {e}"))?.admin
+    } else {
+        serde_json::from_slice::<Admin>(&bytes).map_err(|_| format!("{name} is geen BankTrans bestand"))?
+    };
+    if !a.password.is_empty() {
+        return Err(format!("{name} heeft een wachtwoord; open die administratie zelf"));
+    }
+    Ok((f, a))
+}
+
+/// Puts the old copy's categories in the open administration; the text for the report.
+fn take_categories(src: &Home, app: &mut App) -> Result<String, String> {
+    let (f, old) = categories_source(src)?;
+    let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+    // a new, empty administration only has the standard categories: these make place
+    if app.path.is_none() && !app.dirty && app.admin.transactions.is_empty() {
+        app.admin.categories.clear();
+        // these are positions in the list
+        app.cat_selected = None;
+        app.tree_cats.clear();
+    }
+    let (added, filled) = app.admin.merge_categories(&old);
+    if added + filled == 0 {
+        return Ok("Categorieën: waren er al".into());
+    }
+    app.changed();
+    Ok(format!("Categorieën uit {name}: {added} toegevoegd, {filled} kregen criteria. Sla de administratie op om ze te bewaren."))
+}
+
 pub fn copy_from(src: &Home, what: What) -> Report {
     copy_between(src, &Home::this(), what)
 }
@@ -378,7 +424,7 @@ impl MigrateDlg {
             if self.first_run {
                 ui.label(RichText::new("Dit is de eerste keer dat deze versie van BankTrans2 start.").strong());
             }
-            ui.label("Neem alles over van een vorige versie: administraties, backups, de importmap, importformaten, bijlagen en instellingen. De vorige versie blijft ongewijzigd.");
+            ui.label("Neem alles over van een vorige versie: administraties (met hun categorieën), backups, de importmap, importformaten, bijlagen en instellingen. De vorige versie blijft ongewijzigd.");
             ui.add_space(6.0);
             if self.homes.is_empty() {
                 ui.weak("Er is geen vorige versie gevonden. Kies de map van de vorige versie (de map met BankTrans2.exe, of de map 'data').");
@@ -405,6 +451,7 @@ impl MigrateDlg {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.what.admins, "Administraties");
+                    ui.checkbox(&mut self.what.categories, "Categorieën").on_hover_text("De categorieën met hun criteria uit de laatst gebruikte administratie van de vorige versie. Wat ontbreekt komt in de administratie die open is; bestaande categorieën blijven. Neemt u ook Administraties over, dan zitten ze daar al in.");
                     ui.checkbox(&mut self.what.backups, "Backups");
                     ui.checkbox(&mut self.what.imports, "Importmap");
                     ui.checkbox(&mut self.what.profiles, "Importformaten");
@@ -441,22 +488,28 @@ impl MigrateDlg {
         }
         if go {
             if let Some((h, _)) = self.homes.get(self.sel).cloned() {
-                let r = copy_from(&h, self.what);
+                let mut r = copy_from(&h, self.what);
                 // use what was taken over: settings, import formats, last administration
                 app.settings = settings::load();
                 let (p, e) = crate::profiles::load_all(&app.profile_dir, true);
                 app.profiles = p;
                 app.profile_errors = e;
                 let last = PathBuf::from(&app.settings.file_name);
+                if what_opens(&last) && !app.dirty {
+                    app.open_path(&last);
+                }
+                if self.what.categories && app.password_prompt.is_none() {
+                    match take_categories(&h, app) {
+                        Ok(line) => r.lines.push(line),
+                        Err(e) => r.errors.push(format!("Categorieën: {e}")),
+                    }
+                }
                 let mut text = format!("Overgenomen van {}:\n{}", h.root.display(), r.lines.join("\n"));
                 if r.kept > 0 {
                     text.push_str(&format!("\n\n{} bestanden bestonden hier al en zijn niet vervangen.", r.kept));
                 }
                 if !r.errors.is_empty() {
                     text.push_str(&format!("\n\nNiet gelukt:\n{}", r.errors.join("\n")));
-                }
-                if what_opens(&last) && !app.dirty {
-                    app.open_path(&last);
                 }
                 app.info("Gegevens overnemen", text);
             }
@@ -486,6 +539,48 @@ mod tests {
             profiles: root.join("Profiles"),
             attachments: root.join("Bijlagen"),
         }
+    }
+
+    /// With an own previous copy: BT2_HOME (its folder). Only reads.
+    #[test]
+    #[ignore]
+    fn categories_of_an_own_copy() {
+        let h = Home::at(Path::new(&std::env::var("BT2_HOME").unwrap())).unwrap();
+        let (_, old) = categories_source(&h).unwrap();
+        let mut empty = Admin::default();
+        let (added, _) = empty.merge_categories(&old);
+        let rules = |a: &Admin| a.categories.iter().map(|c| c.criteria.len()).sum::<usize>();
+        println!("old {} categories {} criteria; taken over {added}, {} criteria; again {:?}", old.categories.len(), rules(&old), rules(&empty), old.clone().merge_categories(&old));
+    }
+
+    #[test]
+    fn merges_categories() {
+        let crit = |t: &str| crate::model::Criterion { term: t.into(), ..Default::default() };
+        let mut old = Admin::default();
+        let home = old.add_category(None, "Wonen").unwrap();
+        let rent = old.add_category(Some(home), "Huur").unwrap();
+        old.categories[rent].criteria.push(crit("verhuurder"));
+        let gas = old.add_category(Some(home), "Energie").unwrap();
+        old.categories[gas].criteria.push(crit("oud"));
+        let acc = old.add_category(None, "Rekeningen").unwrap();
+        old.add_category(Some(acc), "NL00DEMO0000000001").unwrap();
+        // here: Wonen exists, Huur without criteria, Energie with its own and at another place
+        let mut new = Admin::default();
+        new.add_category(None, "Auto").unwrap();
+        let w = new.add_category(None, "wonen").unwrap();
+        new.add_category(Some(w), "Huur").unwrap();
+        let e = new.add_category(None, "Energie").unwrap();
+        new.categories[e].criteria.push(crit("nieuw"));
+        let x = old.add_category(Some(gas), "Zonnepanelen").unwrap();
+        old.categories[x].criteria.push(crit("zon"));
+        assert_eq!(new.merge_categories(&old), (1, 1));
+        let get = |n: &str| &new.categories[new.cat_index(n).unwrap()];
+        assert_eq!(get("Huur").criteria[0].term, "verhuurder");
+        assert_eq!((get("Energie").criteria.len(), get("Energie").criteria[0].term.as_str(), get("Energie").parent), (1, "nieuw", None));
+        assert_eq!((get("Zonnepanelen").parent, get("Zonnepanelen").criteria[0].term.as_str()), (new.cat_index("Energie"), "zon"));
+        assert!(new.cat_index("Rekeningen").is_none() && new.cat_index("NL00DEMO0000000001").is_none());
+        // once more: nothing left to add
+        assert_eq!(new.merge_categories(&old), (0, 0));
     }
 
     #[test]

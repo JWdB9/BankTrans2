@@ -592,6 +592,34 @@ impl Admin {
         let x = chain.get(level).or(chain.last())?;
         Some(self.categories[*x].name.clone())
     }
+    /// Adds the categories of another administration that are missing here, at the same place in the tree,
+    /// with their criteria. A category that exists here stays as it is; only when it has no criteria it gets
+    /// the other one's. Returns (added, given criteria).
+    pub fn merge_categories(&mut self, from: &Admin) -> (usize, usize) {
+        let (mut added, mut filled) = (0, 0);
+        let mut skip: HashSet<usize> = HashSet::new();
+        // tree_order gives a parent before its children
+        for (c, _) in from.tree_order() {
+            let other = &from.categories[c];
+            if from.is_old_folder(c) || other.parent.is_some_and(|p| skip.contains(&p)) {
+                skip.insert(c);
+                continue;
+            }
+            if let Some(i) = self.cat_index(&other.name) {
+                if self.categories[i].criteria.is_empty() && !other.criteria.is_empty() {
+                    self.categories[i].criteria = other.criteria.clone();
+                    filled += 1;
+                }
+                continue;
+            }
+            let parent = other.parent.and_then(|p| self.cat_index(&from.categories[p].name));
+            if let Ok(i) = self.add_category(parent, &other.name) {
+                self.categories[i].criteria = other.criteria.clone();
+                added += 1;
+            }
+        }
+        (added, filled)
+    }
     pub fn add_category(&mut self, parent: Option<usize>, name: &str) -> Result<usize, String> {
         let name = name.trim();
         if name.is_empty() {
