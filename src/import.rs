@@ -222,6 +222,12 @@ pub fn load_rows(path: &Path, p: &Profile) -> Result<Vec<Vec<String>>, String> {
     }
 }
 
+/// Like detect; when no format in the list fits, the formats shipped with the program are tried too,
+/// so a file can still be read when its shipped format was deleted from the list.
+pub fn detect_any(path: &Path, profiles: &[Profile]) -> Option<(Profile, Vec<Vec<String>>, usize)> {
+    detect(path, profiles).or_else(|| detect(path, &crate::profiles::shipped()))
+}
+
 /// Find the profile for a file: the newest version that fits, preferring one that knows income from expenses.
 pub fn detect(path: &Path, profiles: &[Profile]) -> Option<(Profile, Vec<Vec<String>>, usize)> {
     let is_xlsx = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("xls"));

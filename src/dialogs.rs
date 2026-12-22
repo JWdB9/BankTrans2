@@ -330,7 +330,7 @@ impl Dialogs {
         let mut job = ImportJob::default();
         // the import folder is a fixed setting (Instellingen), not the folder of the last import
         for f in files {
-            match import::detect(&f, &app.profiles) {
+            match import::detect_any(&f, &app.profiles) {
                 Some((profile, rows, start)) => job.queue.push(QueueItem { path: f, profile, rows, start }),
                 None => job.failed.push(format!(
                     "{}: er is geen importformaat gevonden dat bij dit bestand past. Maak er een aan via Bewerken, Importformaten.",
@@ -517,13 +517,15 @@ impl Dialogs {
             // the rest of the program waits for the answer
             egui::Modal::new(egui::Id::new("import_result")).show(ctx, |ui| {
                 ui.set_max_width((ctx.content_rect().width() - 80.0).max(300.0));
+                // no separator line: it would stretch the window over the whole screen
                 ui.heading("Importeren");
-                ui.separator();
+                ui.add_space(6.0);
                 egui::ScrollArea::both().max_height(400.0).show(ui, |ui| {
                     if self.import.results.is_empty() && self.import.failed.is_empty() {
                         ui.label("Er is niets ingelezen.");
                     }
-                    egui::Grid::new("imp_res").striped(true).num_columns(5).show(ui, |ui| {
+                    if !self.import.results.is_empty() {
+                        egui::Grid::new("imp_res").striped(true).num_columns(5).show(ui, |ui| {
                         ui.strong("Bestand");
                         ui.strong("Formaat");
                         ui.strong("Gelezen");
@@ -538,7 +540,10 @@ impl Dialogs {
                             ui.label(r.doubles.to_string());
                             ui.end_row();
                         }
-                    });
+                        });
+                    }
+                    // long messages wrap
+                    ui.set_max_width(ui.available_width().min(720.0));
                     for r in &self.import.results {
                         for e in r.errors.iter().take(30) {
                             ui.colored_label(egui::Color32::from_rgb(180, 0, 0), format!("{}: {}", r.file, e));
@@ -1615,6 +1620,10 @@ mod tests {
         ps.push(bad);
         let (p, rows, start) = import::detect(&f, &ps).unwrap();
         assert_eq!(p.title(), "Knab (2026-12)");
+        // also when the shipped format was deleted from the list
+        let without: Vec<Profile> = profiles::shipped().into_iter().filter(|p| p.name != "Knab").collect();
+        assert!(import::detect(&f, &without).is_none());
+        assert_eq!(import::detect_any(&f, &without).unwrap().0.title(), "Knab (2026-12)");
         let check = |p: &Profile, start| {
             let t = import::parse(p, &rows, start, None).transactions;
             assert_eq!(t.iter().map(|t| t.amount).collect::<Vec<_>>(), [200.0, -2.46]);

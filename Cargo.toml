@@ -1,6 +1,6 @@
 [package]
 name = "banktrans2"
-version = "0.0.19"
+version = "0.0.20"
 edition = "2021"
 description = "BankTrans2 - read, categorise and search bank transactions (a rebuild of BankTrans)"
 license = "GPL-3.0-or-later"
